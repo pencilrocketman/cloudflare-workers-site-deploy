@@ -60,11 +60,58 @@ Cloudflare ダッシュボードで「Workers & Pages」を開き、workers.dev 
 
 「Account Resources」ではデプロイ先のアカウントだけを選びます。
 
+トークンはアカウントごとに1つ作れば足ります。すべてのサイトリポジトリに同じトークンを登録します。
+
 このトークンがあれば、アカウントのすべての Worker と Access の設定を変えられます。サイトリポジトリに書き込める人は workflow を通してトークンを使えるので、書き込み権限は信頼できる人にだけ渡してください。サイトを見せたいだけの人は `ALLOWED_EMAILS` に追加します。
+
+### 5. トークンをキーチェーンに保存する（macOS）
+
+`scripts/new-site.sh` はキーチェーンからトークンを読みます。トークンをコピーしてから、次のコマンドを実行します。
+
+```sh
+security add-generic-password -U -a "$USER" -s cloudflare-workers-site-deploy -w "$(pbpaste)"
+```
+
+トークンを作り直したときも、同じコマンドで保存し直します。そのあとサイトリポジトリごとに `scripts/new-site.sh` を実行すると、secret が新しいトークンに変わります。
 
 ## サイトリポジトリでの使い方
 
-### 1. secret と variable を登録する
+macOS では `scripts/new-site.sh` を1回実行すると、サイトリポジトリの作成からデプロイまでが済みます。ほかの環境では [手作業で用意する](#手作業で用意する) の手順に従います。
+
+### スクリプトで用意する
+
+`gh`、`git`、`jq` を使います。先に `gh auth login` で GitHub にログインしておきます。
+
+サイトリポジトリを置くディレクトリに移り、`scripts/new-site.sh` にサイトリポジトリの名前と許可するメールアドレスを渡して実行します。次の例では、このリポジトリを `~/src/cloudflare-workers-site-deploy` に clone してあります。
+
+```sh
+cd ~/src
+cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob@example.com
+```
+
+このリポジトリの中で実行すると、サイトリポジトリの clone がこのリポジトリの中にできてしまうので、clone が要るときはスクリプトが止まります。
+
+スクリプトは次の順に動きます。
+
+1. メールアドレスの形式と、アカウントの初回準備が済んでいることを確かめます。どちらかに問題があれば、GitHub に何も書き込まずに止まります。
+2. private リポジトリ `<owner>/my-site` が無ければ作ります。owner は gh でログインしている GitHub のユーザーです。同じ名前の public リポジトリがあれば止まります。
+3. secret `CLOUDFLARE_API_TOKEN` と variable `CLOUDFLARE_ACCOUNT_ID` を登録します。メールアドレスを渡したときは、variable `ALLOWED_EMAILS` も登録します。
+4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml) と仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
+5. デプロイが終わるまで待ち、サイトの URL を表示します。デプロイが失敗したときは、workflow の実行結果の URL を表示して止まります。
+
+途中で止まったときは、同じコマンドをもう一度実行します。すでにあるものは作り直さず、足りないものだけを作ります。
+
+許可するメールアドレスを変えるときは、許可したいメールアドレスをすべて渡して、もう一度実行します。`ALLOWED_EMAILS` は渡したメールアドレスに置き換わり、デプロイし直すと Access に反映されます。メールアドレスを渡さなければ `ALLOWED_EMAILS` はいまの値のままで、デプロイだけをやり直します。許可したメールアドレスをすべて外すには、`gh variable delete ALLOWED_EMAILS --repo <owner>/my-site` のあとで、メールアドレスを渡さずにスクリプトを実行します。
+
+ほかに次の指定ができます。
+
+- Organization にサイトリポジトリを作るときは、`my-org/my-site` のように owner を付けます。
+- キーチェーンを使わないときは、環境変数 `CLOUDFLARE_API_TOKEN` にトークンを入れます。
+- トークンが複数のアカウントを使えるときは、環境変数 `CLOUDFLARE_ACCOUNT_ID` にデプロイ先のアカウント ID を入れます。
+
+### 手作業で用意する
+
+#### 1. secret と variable を登録する
 
 サイトリポジトリの「Settings」>「Secrets and variables」>「Actions」で、次の値を登録します。
 
@@ -74,45 +121,13 @@ Cloudflare ダッシュボードで「Workers & Pages」を開き、workers.dev 
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID。ダッシュボードの URL `https://dash.cloudflare.com/<アカウント ID>/` に含まれる 32 文字 |
 | Variable | `ALLOWED_EMAILS` | 任意。PIN で見られるようにするメールアドレス。1行に1つ書く |
 
-### 2. workflow を置く
+#### 2. workflow を置く
 
-`.github/workflows/deploy.yml` を作ります。
-
-```yaml
-name: Deploy
-
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch: {}
-
-# 2つの実行が同時に Worker ごとのアプリを作ると、アプリが2つできてしまうので、1つずつ動かす。
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
-permissions:
-  contents: read
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: pencilrocketman/cloudflare-workers-site-deploy@v1
-        with:
-          cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          allowed_emails: ${{ vars.ALLOWED_EMAILS }}
-```
+[`templates/deploy.yml`](templates/deploy.yml) を、サイトリポジトリの `.github/workflows/deploy.yml` にコピーします。
 
 ビルドが要るサイトでは、`actions/checkout` とこの action のあいだでビルドし、出力先のディレクトリを `assets_dir` に指定します。
 
-### 3. デプロイする
+#### 3. デプロイする
 
 `main` に push するとデプロイされます。サイトの URL は workflow の実行結果の画面と、この action の出力 `url` に出ます。
 

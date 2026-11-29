@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# gh の代わり。GitHub の状態は $FAKE_GH に持ち、受けた引数を $FAKE_GH/calls に残す。
+# リポジトリ <owner>/<name> の中身は bare リポジトリ $FAKE_GH/<owner>/<name>.git で、テストの git 設定が
+# https://github.com/ をそこへ向ける。visibility、secret、variable、dispatch した run は $FAKE_GH/<owner>/<name>/ に置く。
+set -euo pipefail
+
+printf '%s\n' "$*" >>"$FAKE_GH/calls"
+call=$*
+
+repo='' jq_filter='' body='' commit='' owner='' name='' private=false
+args=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --repo) repo=$2; shift ;;
+    --jq) jq_filter=$2; shift ;;
+    --body) body=$2; shift ;;
+    --commit) commit=$2; shift ;;
+    --event | --json | --limit | --workflow) shift ;;
+    -f)
+      case $2 in owner=*) owner=${2#owner=} ;; name=*) name=${2#name=} ;; esac
+      shift
+      ;;
+    --private) private=true ;;
+    --*) ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+
+bool() {
+  if "$@"; then echo true; else echo false; fi
+}
+
+case "${args[0]:-} ${args[1]:-}" in
+  "api user") out=$(jq -n --arg login "$(cat "$FAKE_GH/login")" '{login: $login}') ;;
+  "api graphql")
+    repo=$owner/$name
+    if [ ! -d "$FAKE_GH/$repo.git" ]; then
+      echo "{\"data\": {\"repository\": null}, \"errors\": [{\"type\": \"NOT_FOUND\", \"message\": \"Could not resolve to a Repository with the name '$repo'.\"}]}"
+      echo "gh: Could not resolve to a Repository with the name '$repo'." >&2
+      exit 1
+    fi
+    out=$(jq -n \
+      --argjson private "$(bool [ "$(cat "$FAKE_GH/$repo/visibility")" = private ])" \
+      --argjson empty "$(bool [ -z "$(git --git-dir="$FAKE_GH/$repo.git" for-each-ref --count=1)" ])" \
+      '{data: {repository: {isPrivate: $private, isEmpty: $empty}}}')
+    ;;
+  "api repos/"*/jobs)
+    run=${args[1]%/jobs}
+    out=$(jq -n --argjson run "${run##*/}" '{total_count: 1, jobs: [{id: ($run * 10), name: "deploy"}]}')
+    ;;
+  "api repos/"*/annotations)
+    out=$(jq -n --arg name "$(cut -d/ -f3 <<<"${args[1]}")" '[
+      {annotation_level: "warning", title: "", message: "Node.js 20 actions are deprecated."},
+      {annotation_level: "notice", title: "Deployed", message: "https://\($name).example.workers.dev"}
+    ]')
+    ;;
+  "repo create")
+    repo=${args[2]}
+    mkdir -p "$FAKE_GH/$repo"
+    git init -q --bare --initial-branch=main "$FAKE_GH/$repo.git"
+    if $private; then echo private; else echo public; fi >"$FAKE_GH/$repo/visibility"
+    out=https://github.com/$repo
+    ;;
+  "repo clone")
+    git clone -q "https://github.com/${args[2]}.git" "${args[3]}"
+    exit
+    ;;
+  "secret set" | "variable set")
+    mkdir -p "$FAKE_GH/$repo/${args[0]}s"
+    printf '%s' "${body:-$(cat)}" >"$FAKE_GH/$repo/${args[0]}s/${args[2]}"
+    exit
+    ;;
+  "workflow run")
+    git --git-dir="$FAKE_GH/$repo.git" cat-file -e "HEAD:.github/workflows/${args[2]}" 2>/dev/null \
+      || { echo "could not find any workflows named ${args[2]}" >&2; exit 1; }
+    touch "$FAKE_GH/$repo/dispatches"
+    id=$((2001 + $(wc -l <"$FAKE_GH/$repo/dispatches")))
+    echo "$id" >>"$FAKE_GH/$repo/dispatches"
+    # このファイルがあるリポジトリでは、本物のように、dispatch した run が直後の一覧にはまだ出ない
+    [ ! -e "$FAKE_GH/$repo/slow-runs" ] || echo "$id" >"$FAKE_GH/$repo/hidden-run"
+    out=https://github.com/$repo/actions/runs/$id
+    ;;
+  "run list")
+    # push の run は main の先頭のコミットにだけあるものとし、それ以外の絞り込みは dispatch した run を返す。
+    if [ -n "$commit" ]; then
+      ids=$([ "$(git --git-dir="$FAKE_GH/$repo.git" rev-parse -q --verify HEAD)" != "$commit" ] || echo 1001)
+    else
+      ids=$(sort -rn "$FAKE_GH/$repo/dispatches" 2>/dev/null | grep -vxF "$(cat "$FAKE_GH/$repo/hidden-run" 2>/dev/null)" || true)
+      : >"$FAKE_GH/$repo/hidden-run"
+    fi
+    out=$(jq -R -s 'split("\n") | map(select(length > 0) | {databaseId: tonumber})' <<<"$ids")
+    ;;
+  "run watch")
+    echo "Run ${args[2]} completed"
+    # このファイルがあるリポジトリでは、run が失敗する
+    [ ! -e "$FAKE_GH/$repo/run-fails" ] || exit 1
+    exit
+    ;;
+  *)
+    echo "fake gh: unexpected command: $call" >&2
+    exit 1
+    ;;
+esac
+
+if [ -n "$jq_filter" ]; then
+  jq -r "$jq_filter" <<<"$out"
+else
+  printf '%s\n' "$out"
+fi

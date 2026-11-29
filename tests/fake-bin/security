@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# macOS の security の代わり。find-generic-password -s <service> -w だけを真似て、$FAKE_KEYCHAIN/<service> の中身を返す。
+set -euo pipefail
+
+[ "$1" = find-generic-password ] || { echo "fake security: unexpected command: $*" >&2; exit 1; }
+service=
+while [ $# -gt 0 ]; do
+  case $1 in -s) service=$2; shift ;; esac
+  shift
+done
+if [ -f "$FAKE_KEYCHAIN/$service" ]; then
+  cat "$FAKE_KEYCHAIN/$service"
+else
+  echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
+  exit 44
+fi
