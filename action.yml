@@ -9,7 +9,7 @@ inputs:
     description: Cloudflare account ID.
     required: true
   allowed_emails:
-    description: Email addresses that can view the site with a one-time PIN, separated by newlines or commas. Members of the Cloudflare account can always view the site.
+    description: Email addresses that can view the site with a one-time PIN, separated by newlines or commas. The action also allows the addresses in allowed-emails.txt at the root of the workspace. Members of the Cloudflare account can always view the site.
     required: false
     default: ""
   assets_dir:

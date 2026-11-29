@@ -151,6 +151,34 @@ deploy INPUT_ALLOWED_EMAILS=c@example.com FAKE_PUT_KEEPS_POLICIES=true
 check "update that keeps old policies: fails" failed
 check "update that keeps old policies: says so" logged "does not match the desired state"
 
+emails_file=$work/workspace/allowed-emails.txt
+
+reset_cf
+printf '# Viewers, one per line\n\nB@example.com\n' >"$emails_file"
+deploy INPUT_ALLOWED_EMAILS=a@example.com
+check "emails in the file and the input: succeeds" succeeded
+check "emails in the file and the input: allows both" body_is "POST /access/apps" "$created_app"
+
+reset_cf
+printf 'a@example.com\nb@example.com\n' >"$emails_file"
+deploy INPUT_ALLOWED_EMAILS=
+check "emails in the file only: allows them" body_is "POST /access/apps" "$created_app"
+
+reset_cf
+printf 'a@example.com\nnot-an-email\n' >"$emails_file"
+deploy
+check "invalid email in the file: fails" failed
+check "invalid email in the file: names the address" logged "not-an-email"
+check "invalid email in the file: calls nothing" no_requests
+
+reset_cf
+printf 'a@example.com\n' >"$emails_file"
+deploy INPUT_ASSETS_DIR=.
+check "file inside assets_dir: fails" failed
+check "file inside assets_dir: says the site would serve it" logged "the site would serve it"
+check "file inside assets_dir: calls nothing" no_requests
+rm "$emails_file"
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures checks failed"
   exit 1
