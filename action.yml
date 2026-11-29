@@ -1,0 +1,50 @@
+name: Cloudflare Workers site deploy
+description: Deploy static files from a private repository to a Cloudflare Worker protected by Cloudflare Access.
+
+inputs:
+  cloudflare_api_token:
+    description: "Cloudflare API token with Workers Scripts: Edit, Access: Apps and Policies: Edit, and Access: Organizations, Identity Providers, and Groups: Read."
+    required: true
+  cloudflare_account_id:
+    description: Cloudflare account ID.
+    required: true
+  allowed_emails:
+    description: Email addresses that can view the site with a one-time PIN, separated by newlines or commas. Members of the Cloudflare account can always view the site.
+    required: false
+    default: ""
+  assets_dir:
+    description: Directory to deploy, relative to the workspace.
+    required: false
+    default: public
+  worker_name:
+    description: Worker name. Defaults to the repository name. Letters are lowercased, and characters other than a-z, 0-9, and '-' become '-'.
+    required: false
+    default: ""
+
+outputs:
+  worker_name:
+    description: Name of the deployed Worker.
+    value: ${{ steps.deploy.outputs.worker_name }}
+  url:
+    description: URL of the deployed site.
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        # サイトリポジトリの依存は入れないので、その package.json を見てキャッシュを作らせない。
+        package-manager-cache: false
+
+    - id: deploy
+      shell: bash
+      env:
+        REPO_PRIVATE: ${{ github.event.repository.private }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare_api_token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
+        INPUT_ALLOWED_EMAILS: ${{ inputs.allowed_emails }}
+        INPUT_ASSETS_DIR: ${{ inputs.assets_dir }}
+        INPUT_WORKER_NAME: ${{ inputs.worker_name }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"

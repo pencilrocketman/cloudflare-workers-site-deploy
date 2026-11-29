@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Cloudflare API の代わり。状態は $FAKE_CF のファイルに持ち、受けたリクエストを $FAKE_CF/requests に残す。
+# POST と PUT は、送られたアプリをそのまま保存する。
+set -euo pipefail
+
+method=GET
+body=
+while [ $# -gt 1 ]; do
+  case $1 in
+    -X) method=$2; shift ;;
+    --data-binary) body=$(cat); shift ;;
+  esac
+  shift
+done
+path=/${1#*/accounts/*/}
+cf=$FAKE_CF
+
+printf '%s %s %s\n' "$method" "$path" "$([ -z "$body" ] || jq -cS . <<<"$body")" >>"$cf/requests"
+
+ok() {
+  jq -c '{success: true, errors: [], result: .}' "$@"
+}
+
+save_apps() {
+  printf '%s\n' "$1" >"$cf/apps.json"
+}
+
+# API が返すときに足す項目を付ける
+stored_app() {
+  jq -c --arg id "$1" '. + {id: $id, policies: [.policies[] | . + {id: "policy-\($id)", reusable: false, exclude: [], require: [], precedence: 1}]}' <<<"$body"
+}
+
+case "$method $path" in
+  "GET /access/apps") ok "$cf/apps.json" ;;
+  "GET /access/identity_providers") ok "$cf/idps.json" ;;
+  "GET /workers/subdomain") jq -n '{subdomain: "example"}' | ok ;;
+  "GET /workers/workers/"*)
+    jq -c --arg name "${path#/workers/workers/}" '
+      if has($name) then {success: true, errors: [], result: {id: .[$name], name: $name}}
+      else {success: false, errors: [{code: 10007, message: "This Worker does not exist on your account."}], result: null}
+      end' "$cf/workers.json"
+    ;;
+  "POST /access/apps")
+    app=$(stored_app "app-$(jq length "$cf/apps.json")")
+    save_apps "$(jq -c --argjson app "$app" '. + [$app]' "$cf/apps.json")"
+    ok <<<"$app"
+    ;;
+  "PUT /access/apps/"*)
+    app=$(stored_app "${path#/access/apps/}")
+    # FAKE_PUT_KEEPS_POLICIES=true のときは、PUT が古いポリシーを残す API を真似る
+    save_apps "$(jq -c --argjson app "$app" --argjson keep "${FAKE_PUT_KEEPS_POLICIES:-false}" '
+      map(if .id == $app.id then $app + {policies: ((if $keep then .policies else [] end) + $app.policies)} else . end)' "$cf/apps.json")"
+    ok <<<"$app"
+    ;;
+  *) echo '{"success": false, "errors": [{"code": 7003, "message": "fake: unexpected request"}], "result": null}' ;;
+esac

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# wrangler deploy の代わり。設定の名前の Worker がなければ作り、受けた引数と設定を $FAKE_CF に残す。
+set -euo pipefail
+
+printf 'npx %s\n' "$*" >>"$FAKE_CF/requests"
+for config; do :; done
+cp "$config" "$FAKE_CF/wrangler.json"
+jq -c --arg name "$(jq -r .name "$config")" '.[$name] //= "worker-\($name)"' "$FAKE_CF/workers.json" >"$FAKE_CF/workers.tmp"
+mv "$FAKE_CF/workers.tmp" "$FAKE_CF/workers.json"

@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # イメージに shellcheck が入っているので、workflow の run も検査される。
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+      - name: shellcheck
+        run: shellcheck deploy.sh tests/deploy_test.sh tests/fake-bin/*
+
+      - name: Test
+        run: bash tests/deploy_test.sh
