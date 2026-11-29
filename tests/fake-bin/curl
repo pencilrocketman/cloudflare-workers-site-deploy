@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Cloudflare API の代わり。状態は $FAKE_CF のファイルに持ち、受けたリクエストを $FAKE_CF/requests に残す。
+# Cloudflare API の代わり。状態は $FAKE_CF のファイルに持ち、受けたリクエストを $FAKE_CF/requests に、
+# 引数をそのまま $FAKE_CF/argv に残す。
 # POST と PUT は、送られたアプリをそのまま保存する。
 set -euo pipefail
+
+printf '%s\n' "$*" >>"$FAKE_CF/argv"
 
 method=GET
 body=
@@ -9,10 +12,13 @@ while [ $# -gt 1 ]; do
   case $1 in
     -X) method=$2; shift ;;
     --data-binary) body=$(cat); shift ;;
+    # 本物と同じく、標準入力のヘッダーを読み切る。読まずに終わると、書き込む側が SIGPIPE で失敗しうる。
+    -H) [ "$2" != @- ] || cat >/dev/null; shift ;;
   esac
   shift
 done
-path=/${1#*/accounts/*/}
+path=${1#*/client/v4}
+case $path in /accounts/*/*) path=/${path#/accounts/*/} ;; esac
 cf=$FAKE_CF
 
 printf '%s %s %s\n' "$method" "$path" "$([ -z "$body" ] || jq -cS . <<<"$body")" >>"$cf/requests"
@@ -31,6 +37,7 @@ stored_app() {
 }
 
 case "$method $path" in
+  "GET /accounts") ok "$cf/accounts.json" ;;
   "GET /access/apps") ok "$cf/apps.json" ;;
   "GET /access/identity_providers") ok "$cf/idps.json" ;;
   "GET /workers/subdomain") jq -n '{subdomain: "example"}' | ok ;;
