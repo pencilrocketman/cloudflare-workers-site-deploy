@@ -28,29 +28,34 @@ action は次の順に動きます。
 
 ## アカウントの初回準備
 
-Cloudflare アカウントごとに1回だけ行います。
+Cloudflare アカウントごとに1回だけ、アカウントを次の状態にしておきます。ダッシュボードでの操作方法はここには書きません。Cloudflare のドキュメントを見てください。
 
-### 1. workers.dev のサブドメインを用意する
+`scripts/new-site.sh` は、デプロイの前に 2 から 4 があるかを、5 のトークンを使って API で確かめます。足りないものがあれば、GitHub に何も書き込まずに止まります。許可する人の設定のような、それぞれの中身までは確かめません。
 
-Cloudflare ダッシュボードで「Workers & Pages」を開き、workers.dev のサブドメインがあることを確かめ、無ければ作ります。サイトの URL は `https://<Worker 名>.<サブドメイン>.workers.dev` になります。
+### 1. Zero Trust を使えるようにする
 
-### 2. すべての Worker を Access で守る
+Access は Zero Trust の機能なので、アカウントで Zero Trust を使えるようにしておきます。Free プランで足ります（50 ユーザーまで）。Free プランでも、申し込むときに支払い方法の登録が要ります。
 
-1. 「Workers & Pages」の「Protect all Workers」で「Enable Access」を選びます。
-2. 「All traffic」を選びます。「Previews only」では本番の URL が守られないので、action はデプロイせずに止まります。
-3. 「Authentication policy」で「Cloudflare account」を選びます。
-4. 「Enable Access」を選び、続けて「Apply Access」を選びます。
+### 2. workers.dev のサブドメインがある
 
-### 3. ログイン方法を2つ用意する
+サイトの URL は `https://<Worker 名>.<サブドメイン>.workers.dev` になります。
 
-「Zero Trust」>「Integrations」>「Identity providers」に次の2つがあることを確かめます。無いものは「Add new identity provider」で追加します。
+### 3. すべての Worker を Access で守る
 
-- Cloudflare。追加するときは「Restrict to account members」を有効にします。
-- One-time PIN
+アカウントのすべての Worker を対象にした Access アプリを1つ用意し、Cloudflare アカウントのメンバーだけを許可します。対象には本番の URL を含めます。プレビューの URL だけを対象にしたアプリでは、action はデプロイせずに止まります。
 
-### 4. API トークンを作る
+このアプリがあると、新しい Worker も作られた直後から守られます。action は Worker ごとのアプリを作り、許可するメールアドレスをそこに足します。
 
-「My Profile」>「API Tokens」>「Create Token」から Custom token を作り、次の権限を付けます。
+### 4. ログイン方法を2つ用意する
+
+Access のログイン方法（identity provider）に、次の2つを追加します。
+
+- Cloudflare。アカウントのメンバーだけがログインできる設定にします。
+- One-time PIN。メールに届く PIN でログインします。
+
+### 5. API トークンを作る
+
+Custom token を作り、次の権限を付けます。
 
 | 種類 | 権限 |
 |---|---|
@@ -58,13 +63,13 @@ Cloudflare ダッシュボードで「Workers & Pages」を開き、workers.dev 
 | Account | Access: Apps and Policies: Edit |
 | Account | Access: Organizations, Identity Providers, and Groups: Read |
 
-「Account Resources」ではデプロイ先のアカウントだけを選びます。
+トークンを使えるアカウントはデプロイ先のアカウントだけにします。
 
 トークンはアカウントごとに1つ作れば足ります。すべてのサイトリポジトリに同じトークンを登録します。
 
 このトークンがあれば、アカウントのすべての Worker と Access の設定を変えられます。サイトリポジトリに書き込める人は workflow を通してトークンを使えるので、書き込み権限は信頼できる人にだけ渡してください。サイトを見せたいだけの人は `ALLOWED_EMAILS` に追加します。
 
-### 5. トークンをキーチェーンに保存する（macOS）
+### 6. トークンをキーチェーンに保存する（macOS）
 
 `scripts/new-site.sh` はキーチェーンからトークンを読みます。トークンをコピーしてから、次のコマンドを実行します。
 
@@ -167,7 +172,7 @@ Worker をダッシュボードで先に削除していても、スクリプト�
 ## 注意
 
 - Worker ごとのアプリの名前は `<Worker 名> (<owner>/<repo>)` です。action は括弧の中のリポジトリ名でアプリの持ち主を見分け、別のリポジトリのアプリが守っている Worker にはデプロイしません。
-- `worker_name` を指定したままリポジトリの名前を変えると、アプリ名の括弧の中が古い名前のままなので、デプロイが止まります。「Zero Trust」>「Access」>「Applications」でアプリ名を新しいリポジトリ名に直すか、アプリを削除してから実行します。`worker_name` を指定していなければ、新しい名前の Worker が別に作られ、古い Worker とアプリは残ります。
+- `worker_name` を指定したままリポジトリの名前を変えると、アプリ名の括弧の中が古い名前のままなので、デプロイが止まります。Cloudflare のダッシュボードで、アプリ名の括弧の中を新しいリポジトリ名に直すか、アプリを削除してから実行します。`worker_name` を指定していなければ、新しい名前の Worker が別に作られ、古い Worker とアプリは残ります。
 - Worker ごとのアプリは action が管理します。ダッシュボードで変えても、次のデプロイで元に戻ります。
 - Worker ごとのアプリが同じ Worker に2つ以上あると、デプロイが止まります。1つを残して削除してください。
 - `assets_dir: .` にするとリポジトリ全体がデプロイされます。`.github` などを除くには、そのディレクトリに `.assetsignore` を置きます。
