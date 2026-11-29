@@ -81,9 +81,7 @@ security add-generic-password -U -a "$USER" -s cloudflare-workers-site-deploy -w
 
 ## サイトリポジトリでの使い方
 
-macOS では `scripts/new-site.sh` を1回実行すると、サイトリポジトリの作成からデプロイまでが済みます。ほかの環境では [手作業で用意する](#手作業で用意する) の手順に従います。
-
-### スクリプトで用意する
+`scripts/new-site.sh` を1回実行すると、サイトリポジトリの作成からデプロイまでが済みます。macOS で使うことを想定しています。
 
 `gh`、`git`、`jq` を使います。先に `gh auth login` で GitHub にログインしておきます。
 
@@ -114,29 +112,7 @@ cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob
 - キーチェーンを使わないときは、環境変数 `CLOUDFLARE_API_TOKEN` にトークンを入れます。
 - トークンが複数のアカウントを使えるときは、環境変数 `CLOUDFLARE_ACCOUNT_ID` にデプロイ先のアカウント ID を入れます。
 
-### 手作業で用意する
-
-#### 1. secret と variable を登録する
-
-サイトリポジトリの「Settings」>「Secrets and variables」>「Actions」で、次の値を登録します。
-
-| 種類 | 名前 | 値 |
-|---|---|---|
-| Secret | `CLOUDFLARE_API_TOKEN` | 初回準備の 4 で作ったトークン |
-| Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID。ダッシュボードの URL `https://dash.cloudflare.com/<アカウント ID>/` に含まれる 32 文字 |
-| Variable | `ALLOWED_EMAILS` | 任意。PIN で見られるようにするメールアドレス。1行に1つ書く |
-
-#### 2. workflow を置く
-
-[`templates/deploy.yml`](templates/deploy.yml) を、サイトリポジトリの `.github/workflows/deploy.yml` にコピーします。
-
-ビルドが要るサイトでは、`actions/checkout` とこの action のあいだでビルドし、出力先のディレクトリを `assets_dir` に指定します。
-
-#### 3. デプロイする
-
-`main` に push するとデプロイされます。サイトの URL は workflow の実行結果の画面と、この action の出力 `url` に出ます。
-
-`ALLOWED_EMAILS` を変えたときは、workflow をもう一度実行すると Access に反映されます。「Actions」タブから実行するか、`gh workflow run deploy.yml` を実行します。
+サイトを更新するときは、サイトリポジトリの `main` に push します。ビルドが要るサイトでは、`.github/workflows/deploy.yml` の `actions/checkout` とこの action のあいだでビルドし、出力先のディレクトリを `assets_dir` に指定します。
 
 ### inputs
 
