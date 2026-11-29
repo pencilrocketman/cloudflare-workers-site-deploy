@@ -8,10 +8,6 @@ inputs:
   cloudflare_account_id:
     description: Cloudflare account ID.
     required: true
-  allowed_emails:
-    description: Email addresses that can view the site with a one-time PIN, separated by newlines or commas. Members of the Cloudflare account can always view the site.
-    required: false
-    default: ""
   assets_dir:
     description: Directory to deploy, relative to the workspace.
     required: false
@@ -44,7 +40,6 @@ runs:
         REPO_PRIVATE: ${{ github.event.repository.private }}
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare_api_token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
-        INPUT_ALLOWED_EMAILS: ${{ inputs.allowed_emails }}
         INPUT_ASSETS_DIR: ${{ inputs.assets_dir }}
         INPUT_WORKER_NAME: ${{ inputs.worker_name }}
       run: bash "$GITHUB_ACTION_PATH/deploy.sh"

@@ -22,14 +22,26 @@ worker_name=$(printf '%s' "${INPUT_WORKER_NAME:-${GITHUB_REPOSITORY#*/}}" \
 [[ $worker_name =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] \
   || fail "worker_name '$worker_name' must be 1 to 63 characters of a-z, 0-9, and '-'."
 
-emails=$(jq -cn --arg s "${INPUT_ALLOWED_EMAILS:-}" \
-  '[$s | splits("[,\n]") | gsub("^\\s+|\\s+$"; "") | ascii_downcase | select(length > 0)] | unique')
-invalid=$(jq -r 'map(select(test("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") | not)) | join(", ")' <<<"$emails")
-[ -z "$invalid" ] || fail "allowed_emails has invalid addresses: $invalid"
-
 assets_dir="$GITHUB_WORKSPACE/$INPUT_ASSETS_DIR"
 [ -d "$assets_dir" ] \
   || fail "assets_dir '$INPUT_ASSETS_DIR' does not exist. Check out the repository and build the site before this action."
+
+# PIN で見られる人は、サイトリポジトリの直下の allowed-emails.txt に1行に1つ書く。
+emails_file="$GITHUB_WORKSPACE/allowed-emails.txt"
+file_emails=
+if [ -f "$emails_file" ]; then
+  # assets_dir の中にあると、サイトの一部として配信され、許可した人どうしでメールアドレスが見えてしまう。
+  case "$(cd "$GITHUB_WORKSPACE" && pwd -P)/" in
+    "$(cd "$assets_dir" && pwd -P)"/*)
+      fail "allowed-emails.txt is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Deploy another directory." ;;
+  esac
+  file_emails=$(cat "$emails_file")
+fi
+
+emails=$(jq -cn --arg s "$file_emails" \
+  '[$s | splits("\n") | gsub("^\\s+|\\s+$"; "") | select(length > 0 and (startswith("#") | not)) | ascii_downcase] | unique')
+invalid=$(jq -r 'map(select(test("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") | not)) | join(", ")' <<<"$emails")
+[ -z "$invalid" ] || fail "allowed-emails.txt has invalid addresses: $invalid"
 
 api_base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
 

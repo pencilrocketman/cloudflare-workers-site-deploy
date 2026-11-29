@@ -9,6 +9,7 @@ account=0123456789abcdef0123456789abcdef
 cf=$work/cf
 failures=0
 mkdir -p "$work/workspace/public" "$work/tmp"
+emails_file=$work/workspace/allowed-emails.txt
 
 all_workers_app='{"id": "app-all", "name": "All Workers", "type": "self_hosted", "destinations": [{"type": "all_workers"}]}'
 
@@ -17,6 +18,7 @@ reset_cf() {
   echo "[$all_workers_app]" >"$cf/apps.json"
   echo '[{"id": "idp-otp", "type": "onetimepin"}, {"id": "idp-cloudflare", "type": "cloudflare"}]' >"$cf/idps.json"
   echo '{}' >"$cf/workers.json"
+  printf '# Viewers\n\nB@example.com\n a@example.com\na@example.com \n' >"$emails_file"
 }
 
 deploy() {
@@ -26,7 +28,6 @@ deploy() {
   env PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" \
     REPO_PRIVATE=true GITHUB_REPOSITORY=octo/My_Site \
     CLOUDFLARE_API_TOKEN=secret-token CLOUDFLARE_ACCOUNT_ID=$account \
-    INPUT_ALLOWED_EMAILS=$'B@example.com\n a@example.com,a@example.com ' \
     INPUT_ASSETS_DIR=public INPUT_WORKER_NAME= \
     GITHUB_WORKSPACE="$work/workspace" RUNNER_TEMP="$work/tmp" GITHUB_OUTPUT="$work/output" \
     "$@" bash "$root/deploy.sh" >"$work/log" 2>&1 || status=$?
@@ -87,7 +88,8 @@ check "invalid account ID: fails" failed
 check "invalid account ID: calls nothing" no_requests
 
 reset_cf
-deploy INPUT_ALLOWED_EMAILS=$'a@example.com\nnot-an-email'
+printf 'a@example.com\nnot-an-email\n' >"$emails_file"
+deploy
 check "invalid email: fails" failed
 check "invalid email: names the address" logged "not-an-email"
 check "invalid email: calls nothing" no_requests
@@ -126,7 +128,8 @@ deploy
 check "same input again: succeeds" succeeded
 check "same input again: writes no app" not_requested "P[OU]"
 
-deploy INPUT_ALLOWED_EMAILS=c@example.com
+echo c@example.com >"$emails_file"
+deploy
 check "changed emails: succeeds" succeeded
 check "changed emails: replaces the app" body_is "PUT /access/apps/app-1" "$updated_app"
 check "changed emails: creates no app" not_requested "POST"
@@ -147,9 +150,22 @@ check "app made by hand: does not deploy" not_requested "npx"
 
 reset_cf
 deploy
-deploy INPUT_ALLOWED_EMAILS=c@example.com FAKE_PUT_KEEPS_POLICIES=true
+echo c@example.com >"$emails_file"
+deploy FAKE_PUT_KEEPS_POLICIES=true
 check "update that keeps old policies: fails" failed
 check "update that keeps old policies: says so" logged "does not match the desired state"
+
+reset_cf
+rm "$emails_file"
+deploy
+check "no file: succeeds" succeeded
+check "no file: allows only the account members" body_is "POST /access/apps" "$(jq '.policies[0].include |= .[:1]' <<<"$created_app")"
+
+reset_cf
+deploy INPUT_ASSETS_DIR=.
+check "file inside assets_dir: fails" failed
+check "file inside assets_dir: says the site would serve it" logged "the site would serve it"
+check "file inside assets_dir: calls nothing" no_requests
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures checks failed"

@@ -15,21 +15,17 @@ fail() {
   exit 1
 }
 
-[ $# -ge 1 ] || fail "usage: scripts/new-site.sh [<owner>/]<name> [email ...]"
+[ $# -eq 1 ] || fail "usage: scripts/new-site.sh [<owner>/]<name>"
 case $1 in
   */*) owner=${1%%/*} name=${1#*/} ;;
   *) owner='' name=$1 ;;
 esac
-shift
 
 # 名前はローカルのディレクトリ名にもなるので、GitHub が使える文字に絞り、. と - で始まる名前も断る。
 [[ $name =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] \
   || fail "Repository name '$name' must be letters, digits, '_', '.', and '-', and must not start with '.' or '-'."
 [ -z "$owner" ] || [[ $owner =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] \
   || fail "Owner '$owner' must be letters, digits, and '-'."
-for email; do
-  [[ $email =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || fail "Invalid email address: $email"
-done
 
 token=${CLOUDFLARE_API_TOKEN:-}
 [ -n "$token" ] || token=$(security find-generic-password -s "$keychain_service" -w 2>/dev/null) || true
@@ -127,8 +123,6 @@ fi
 # push で始まる run が secret を読めるように、push より先に登録する。
 printf '%s' "$token" | gh secret set CLOUDFLARE_API_TOKEN --repo "$repo"
 gh variable set CLOUDFLARE_ACCOUNT_ID --repo "$repo" --body "$account_id"
-# メールアドレスを渡さなかったときは、いまの値を残す。
-[ $# -eq 0 ] || printf '%s\n' "$@" | gh variable set ALLOWED_EMAILS --repo "$repo"
 
 # 置いてあるファイルは上書きしない。
 add_file() {
@@ -160,8 +154,9 @@ if [ "$state" != filled ]; then
   [ -e "$name" ] || gh repo clone "$repo" "$name"
   add_file deploy.yml .github/workflows/deploy.yml
   add_file index.html public/index.html
-  git -C "$name" add .github/workflows/deploy.yml public/index.html
-  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow and a placeholder page"
+  [ -e "$name/allowed-emails.txt" ] || : >"$name/allowed-emails.txt"
+  git -C "$name" add .github/workflows/deploy.yml public/index.html allowed-emails.txt
+  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow, an empty allowed-emails.txt, and a placeholder page"
   # workflow は main への push で動くので、clone したときのブランチ名によらず main に push する。
   git -C "$name" branch -M main
   git -C "$name" push -u origin main
