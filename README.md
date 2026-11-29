@@ -92,7 +92,7 @@ cd ~/src
 bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-site
 ```
 
-実行するたびに、このリポジトリの `main` にあるスクリプトと `templates` のファイルを使います。`curl ... | bash` の形にすると、bash がスクリプトを標準入力から読むので、`scripts/delete-site.sh` が確認の入力を受け取れません。どちらのスクリプトも `bash <(curl ...)` の形で実行してください。
+実行するたびに、このリポジトリの `main` にあるスクリプトと `templates` のファイルを使います。
 
 スクリプトは次の順に動きます。
 
