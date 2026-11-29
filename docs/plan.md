@@ -38,7 +38,7 @@ Terraform は使わない。管理するのは Worker ごとのアプリ1つだ�
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | アカウント ID |
 | ファイル | `allowed-emails.txt` | 許可するメール（1行に1つ、任意） |
 
-action の入力は secret と variable の2つと、`allowed_emails`（任意）、`assets_dir`（デフォルト `public`）、`worker_name`（デフォルトはリポジトリ名）。
+action の入力は secret と variable の2つと、`assets_dir`（デフォルト `public`）、`worker_name`（デフォルトはリポジトリ名）。
 
 API トークンには次の権限を付ける。
 

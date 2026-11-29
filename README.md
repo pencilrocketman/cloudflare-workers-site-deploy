@@ -126,9 +126,7 @@ bob@example.com
 
 ファイルを直して `main` に push すると、そのデプロイで Access に反映されます。ファイルから消したメールアドレスの人は、ログインできなくなります。すでにログインしている人は、セッションが切れるまで（最長24時間）見られることがあります。
 
-action は `allowed_emails` の入力に書いたメールアドレスも許可します。ファイルと入力の両方に書いたときは、どちらかに書いたメールアドレスをすべて許可します。
-
-`allowed-emails.txt` が `assets_dir` の中にあると、サイトの一部として配信されてしまうので、action はデプロイせずに止まります。`assets_dir: .` のときはファイルを置かずに `allowed_emails` の入力に書きます。
+`allowed-emails.txt` が `assets_dir` の中にあると、サイトの一部として配信されてしまうので、action はデプロイせずに止まります。`assets_dir: .` のときは、デプロイするファイルを別のディレクトリに移します。
 
 ### inputs
 
@@ -136,7 +134,6 @@ action は `allowed_emails` の入力に書いたメールアドレスも許可�
 |---|---|---|---|
 | `cloudflare_api_token` | ○ | | Cloudflare の API トークン |
 | `cloudflare_account_id` | ○ | | Cloudflare のアカウント ID |
-| `allowed_emails` | | 空 | PIN で見られるようにするメールアドレス。改行かカンマで区切る。`allowed-emails.txt` のメールアドレスも許可する。アカウントのメンバーはいつでも見られる |
 | `assets_dir` | | `public` | デプロイするディレクトリ。workspace からの相対パスで書く |
 | `worker_name` | | リポジトリ名 | Worker 名。小文字にし、英数字とハイフン以外の文字はハイフンに置き換える |
 
