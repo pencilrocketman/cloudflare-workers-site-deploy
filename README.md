@@ -76,39 +76,7 @@ Cloudflare ダッシュボードで「Workers & Pages」を開き、workers.dev 
 
 ### 2. workflow を置く
 
-`.github/workflows/deploy.yml` を作ります。
-
-```yaml
-name: Deploy
-
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch: {}
-
-# 2つの実行が同時に Worker ごとのアプリを作ると、アプリが2つできてしまうので、1つずつ動かす。
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
-permissions:
-  contents: read
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: pencilrocketman/cloudflare-workers-site-deploy@v1
-        with:
-          cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          allowed_emails: ${{ vars.ALLOWED_EMAILS }}
-```
+[`templates/deploy.yml`](templates/deploy.yml) を、サイトリポジトリの `.github/workflows/deploy.yml` にコピーします。
 
 ビルドが要るサイトでは、`actions/checkout` とこの action のあいだでビルドし、出力先のディレクトリを `assets_dir` に指定します。
 

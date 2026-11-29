@@ -23,6 +23,12 @@ jobs:
         with:
           args: -color
 
+      # サイトリポジトリに置く workflow は .github/workflows の外にあるので、名前を挙げて検査する。
+      - name: actionlint (site workflow template)
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color templates/deploy.yml
+
       - name: shellcheck
         run: shellcheck deploy.sh tests/deploy_test.sh tests/fake-bin/*
 
