@@ -5,7 +5,7 @@ private な GitHub リポジトリにある静的ファイルを、Cloudflare Ac
 デプロイしたサイトは次の人だけが見られます。
 
 - Cloudflare アカウントのメンバー。Cloudflare アカウントでログインします。
-- `ALLOWED_EMAILS` に書いたメールアドレスの人。メールに届く PIN でログインします。
+- サイトリポジトリの `allowed-emails.txt` に書いたメールアドレスの人。メールに届く PIN でログインします。
 
 ログイン画面でほかのメールアドレスを入れても、PIN は届きません。誰でも見られるサイトにするオプションはありません。
 
@@ -67,7 +67,7 @@ Custom token を作り、次の権限を付けます。
 
 トークンはアカウントごとに1つ作れば足ります。すべてのサイトリポジトリに同じトークンを登録します。
 
-このトークンがあれば、アカウントのすべての Worker と Access の設定を変えられます。サイトリポジトリに書き込める人は workflow を通してトークンを使えるので、書き込み権限は信頼できる人にだけ渡してください。サイトを見せたいだけの人は `ALLOWED_EMAILS` に追加します。
+このトークンがあれば、アカウントのすべての Worker と Access の設定を変えられます。サイトリポジトリに書き込める人は workflow を通してトークンを使えるので、書き込み権限は信頼できる人にだけ渡してください。サイトを見せたいだけの人は `allowed-emails.txt` に追加します。
 
 ### 6. トークンをキーチェーンに保存する（macOS）
 
@@ -98,13 +98,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 
 1. メールアドレスの形式と、アカウントの初回準備が済んでいることを確かめます。どちらかに問題があれば、GitHub に何も書き込まずに止まります。
 2. private リポジトリ `<owner>/my-site` が無ければ作ります。owner は gh でログインしている GitHub のユーザーです。同じ名前の public リポジトリがあれば止まります。
-3. secret `CLOUDFLARE_API_TOKEN` と variable `CLOUDFLARE_ACCOUNT_ID` を登録します。メールアドレスを渡したときは、variable `ALLOWED_EMAILS` も登録します。
-4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml) と仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
+3. secret `CLOUDFLARE_API_TOKEN` と variable `CLOUDFLARE_ACCOUNT_ID` を登録します。
+4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml)、渡したメールアドレスを書いた `allowed-emails.txt`、仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
 5. デプロイが終わるまで待ち、サイトの URL を表示します。デプロイが失敗したときは、workflow の実行結果の URL を表示して止まります。
 
 途中で止まったときは、同じコマンドをもう一度実行します。すでにあるものは作り直さず、足りないものだけを作ります。
 
-許可するメールアドレスを変えるときは、許可したいメールアドレスをすべて渡して、もう一度実行します。`ALLOWED_EMAILS` は渡したメールアドレスに置き換わり、デプロイし直すと Access に反映されます。メールアドレスを渡さなければ `ALLOWED_EMAILS` はいまの値のままで、デプロイだけをやり直します。許可したメールアドレスをすべて外すには、`gh variable delete ALLOWED_EMAILS --repo <owner>/my-site` のあとで、メールアドレスを渡さずにスクリプトを実行します。
+サイトリポジトリを作ったあとで許可するメールアドレスを変えるときは、`allowed-emails.txt` を直して push します。サイトリポジトリにファイルがあるときにメールアドレスを渡すと、スクリプトは GitHub に何も書き込まずに止まります。メールアドレスを渡さなければ、デプロイだけをやり直します。
 
 ほかに次の指定ができます。
 

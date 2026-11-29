@@ -93,6 +93,9 @@ case $state in
   public) fail "$repo is public. Sites deploy only from private repositories. Make it private, or choose another name." ;;
   *) fail "Could not look up $repo on GitHub. Check that gh is logged in with 'gh auth status'." ;;
 esac
+# メールアドレスはサイトリポジトリのファイルで持つので、作ったあとはファイルを直してもらう。
+[ "$state" != filled ] || [ $# -eq 0 ] \
+  || fail "$repo already has files. To change who can view the site, edit allowed-emails.txt in it and push to main."
 
 # 空のリポジトリには、前の実行が push の前に止まったときも含めて、ファイルを置いて push する。
 if [ "$state" != filled ]; then
@@ -127,8 +130,6 @@ fi
 # push で始まる run が secret を読めるように、push より先に登録する。
 printf '%s' "$token" | gh secret set CLOUDFLARE_API_TOKEN --repo "$repo"
 gh variable set CLOUDFLARE_ACCOUNT_ID --repo "$repo" --body "$account_id"
-# メールアドレスを渡さなかったときは、いまの値を残す。
-[ $# -eq 0 ] || printf '%s\n' "$@" | gh variable set ALLOWED_EMAILS --repo "$repo"
 
 # 置いてあるファイルは上書きしない。
 add_file() {
@@ -160,8 +161,15 @@ if [ "$state" != filled ]; then
   [ -e "$name" ] || gh repo clone "$repo" "$name"
   add_file deploy.yml .github/workflows/deploy.yml
   add_file index.html public/index.html
-  git -C "$name" add .github/workflows/deploy.yml public/index.html
-  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow and a placeholder page"
+  if [ ! -e "$name/allowed-emails.txt" ]; then
+    {
+      echo "# Email addresses that can view the site with a one-time PIN, one per line."
+      echo "# Members of the Cloudflare account can always view the site."
+      [ $# -eq 0 ] || printf '%s\n' "$@"
+    } >"$name/allowed-emails.txt"
+  fi
+  git -C "$name" add .github/workflows/deploy.yml public/index.html allowed-emails.txt
+  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow, the allowed emails, and a placeholder page"
   # workflow は main への push で動くので、clone したときのブランチ名によらず main に push する。
   git -C "$name" branch -M main
   git -C "$name" push -u origin main

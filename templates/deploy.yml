@@ -26,4 +26,3 @@ jobs:
         with:
           cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          allowed_emails: ${{ vars.ALLOWED_EMAILS }}

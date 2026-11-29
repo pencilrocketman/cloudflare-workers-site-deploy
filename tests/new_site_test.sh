@@ -41,7 +41,6 @@ reset() {
 make_repo() {
   mkdir -p "$gh/octo/my-site/variables"
   echo "$1" >"$gh/octo/my-site/visibility"
-  echo old@example.com >"$gh/octo/my-site/variables/ALLOWED_EMAILS"
   git init -q --bare --initial-branch=main "$remote"
   if [ "${2:-}" = push ]; then
     git clone -q "$remote" "$work/seed" 2>/dev/null
@@ -136,14 +135,15 @@ check "new repository: succeeds" succeeded
 check "new repository: writes to GitHub in this order" writes_are "repo create octo/my-site --private
 secret set CLOUDFLARE_API_TOKEN --repo octo/my-site
 variable set CLOUDFLARE_ACCOUNT_ID --repo octo/my-site --body $account
-variable set ALLOWED_EMAILS --repo octo/my-site
 repo clone octo/my-site my-site"
 check "new repository: is private" visibility_is private
 check "new repository: has the token from the keychain" secret_is CLOUDFLARE_API_TOKEN "$token"
 check "new repository: never passes the token as an argument" token_not_in_arguments
 check "new repository: does not print the token" not_logged "$token"
 check "new repository: has the account ID" variable_is CLOUDFLARE_ACCOUNT_ID "$account"
-check "new repository: has the emails one per line" variable_is ALLOWED_EMAILS $'B@example.com\na@example.com'
+printf '%s\n' "# Email addresses that can view the site with a one-time PIN, one per line." \
+  "# Members of the Cloudflare account can always view the site." B@example.com a@example.com >"$work/emails"
+check "new repository: main has the emails one per line" pushed_file_is allowed-emails.txt "$work/emails"
 check "new repository: main has the workflow template" pushed_file_is .github/workflows/deploy.yml "$root/templates/deploy.yml"
 check "new repository: main has the placeholder page" pushed_file_is public/index.html "$root/templates/index.html"
 check "new repository: leaves a clone in ./my-site" [ -f "$work/cwd/my-site/public/index.html" ]
@@ -152,13 +152,17 @@ check "new repository: prints the push run" logged "Run: https://github.com/octo
 pushed=$(git --git-dir="$remote" rev-parse main)
 
 new_site my-site B@example.com a@example.com
-check "same command again: succeeds" succeeded
-check "same command again: only sets the values and dispatches" writes_are "secret set CLOUDFLARE_API_TOKEN --repo octo/my-site
+check "same command again: fails" failed
+check "same command again: says to edit the file" logged "edit allowed-emails.txt"
+check "same command again: writes nothing to GitHub" wrote_nothing
+
+new_site my-site
+check "again without emails: succeeds" succeeded
+check "again without emails: only sets the values and dispatches" writes_are "secret set CLOUDFLARE_API_TOKEN --repo octo/my-site
 variable set CLOUDFLARE_ACCOUNT_ID --repo octo/my-site --body $account
-variable set ALLOWED_EMAILS --repo octo/my-site
 workflow run deploy.yml --repo octo/my-site"
-check "same command again: pushes nothing" main_is "$pushed"
-check "same command again: prints the dispatched run" logged "Run: https://github.com/octo/my-site/actions/runs/2001 (success)"
+check "again without emails: pushes nothing" main_is "$pushed"
+check "again without emails: prints the dispatched run" logged "Run: https://github.com/octo/my-site/actions/runs/2001 (success)"
 
 touch "$gh/octo/my-site/slow-runs"
 new_site my-site
@@ -168,23 +172,22 @@ reset
 make_repo private push
 own=$(git --git-dir="$remote" rev-parse main)
 new_site octo/my-site c@example.com
+check "existing repository with emails: fails" failed
+check "existing repository with emails: says to edit the file" logged "edit allowed-emails.txt"
+check "existing repository with emails: writes nothing to GitHub" wrote_nothing
+
+new_site octo/my-site
 check "existing repository: succeeds" succeeded
 check "existing repository: sets the values and dispatches" writes_are "secret set CLOUDFLARE_API_TOKEN --repo octo/my-site
 variable set CLOUDFLARE_ACCOUNT_ID --repo octo/my-site --body $account
-variable set ALLOWED_EMAILS --repo octo/my-site
 workflow run deploy.yml --repo octo/my-site"
 check "existing repository: keeps its files" main_is "$own"
-check "existing repository: replaces the emails" variable_is ALLOWED_EMAILS c@example.com
 check "existing repository: prints the site URL" logged "Site: https://my-site.example.workers.dev"
-
-new_site octo/my-site
-check "existing repository without emails: succeeds" succeeded
-check "existing repository without emails: keeps the emails" variable_is ALLOWED_EMAILS c@example.com
 
 touch "$gh/octo/my-site/run-fails"
 new_site octo/my-site
 check "failed run: fails" failed
-check "failed run: names the run" logged "The deploy run did not succeed: https://github.com/octo/my-site/actions/runs/2003"
+check "failed run: names the run" logged "The deploy run did not succeed: https://github.com/octo/my-site/actions/runs/2002"
 
 reset
 make_repo public push
@@ -201,6 +204,8 @@ check "empty repository: does not create it again" writes_are "secret set CLOUDF
 variable set CLOUDFLARE_ACCOUNT_ID --repo octo/my-site --body $account
 repo clone octo/my-site my-site"
 check "empty repository: main has the workflow template" pushed_file_is .github/workflows/deploy.yml "$root/templates/deploy.yml"
+head -n 2 "$work/emails" >"$work/no-emails"
+check "empty repository without emails: main has the file with only the comments" pushed_file_is allowed-emails.txt "$work/no-emails"
 
 reset
 make_repo private
