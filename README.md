@@ -85,26 +85,26 @@ security add-generic-password -U -a "$USER" -s cloudflare-workers-site-deploy -w
 
 `gh`、`git`、`jq` を使います。先に `gh auth login` で GitHub にログインしておきます。
 
-このリポジトリを clone する必要はありません。サイトリポジトリを置くディレクトリに移り、GitHub にあるスクリプトをそのまま実行します。サイトリポジトリの名前と許可するメールアドレスを渡します。
+このリポジトリを clone する必要はありません。サイトリポジトリを置くディレクトリに移り、GitHub にあるスクリプトをそのまま実行します。サイトリポジトリの名前を渡します。
 
 ```sh
 cd ~/src
-bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-site alice@example.com bob@example.com
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-site
 ```
 
 実行するたびに、このリポジトリの `main` にあるスクリプトと `templates` のファイルを使います。`curl ... | bash` の形にすると、bash がスクリプトを標準入力から読むので、`scripts/delete-site.sh` が確認の入力を受け取れません。どちらのスクリプトも `bash <(curl ...)` の形で実行してください。
 
 スクリプトは次の順に動きます。
 
-1. メールアドレスの形式と、アカウントの初回準備が済んでいることを確かめます。どちらかに問題があれば、GitHub に何も書き込まずに止まります。
+1. アカウントの初回準備が済んでいることを確かめます。済んでいなければ、GitHub に何も書き込まずに止まります。
 2. private リポジトリ `<owner>/my-site` が無ければ作ります。owner は gh でログインしている GitHub のユーザーです。同じ名前の public リポジトリがあれば止まります。
 3. secret `CLOUDFLARE_API_TOKEN` と variable `CLOUDFLARE_ACCOUNT_ID` を登録します。
-4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml)、渡したメールアドレスを書いた `allowed-emails.txt`、仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
+4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml)、空の `allowed-emails.txt`、仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
 5. デプロイが終わるまで待ち、サイトの URL を表示します。デプロイが失敗したときは、workflow の実行結果の URL を表示して止まります。
 
 途中で止まったときは、同じコマンドをもう一度実行します。すでにあるものは作り直さず、足りないものだけを作ります。
 
-サイトリポジトリを作ったあとで許可するメールアドレスを変えるときは、`allowed-emails.txt` を直して push します。サイトリポジトリにファイルがあるときにメールアドレスを渡すと、スクリプトは GitHub に何も書き込まずに止まります。メールアドレスを渡さなければ、デプロイだけをやり直します。
+作ったばかりのサイトは、Cloudflare アカウントのメンバーだけが見られます。ほかの人にも見せるには、[見られる人を変える](#見られる人を変える)のとおりに `allowed-emails.txt` にメールアドレスを書いて push します。
 
 ほかに次の指定ができます。
 
