@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/delete-site.sh を、tests/fake-bin の curl と security を相手に動かす。
+# Runs scripts/delete-site.sh against the fake curl and security in tests/fake-bin.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,7 +23,7 @@ reset() {
   echo "$token" >"$work/keychain/cloudflare-workers-site-deploy"
 }
 
-# 標準入力 ($answer) を確認の答えとして渡す。
+# Passes stdin ($answer) as the answer to the confirmation.
 delete_site() {
   : >"$cf/requests"
   : >"$cf/argv"

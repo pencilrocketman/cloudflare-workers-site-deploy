@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macOS の security の代わり。find-generic-password -s <service> -w だけを真似て、$FAKE_KEYCHAIN/<service> の中身を返す。
+# Stands in for macOS security. Mimics only find-generic-password -s <service> -w, returning the contents of $FAKE_KEYCHAIN/<service>.
 set -euo pipefail
 
 [ "$1" = find-generic-password ] || { echo "fake security: unexpected command: $*" >&2; exit 1; }

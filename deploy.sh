@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# action.yml から呼ばれる。入力は環境変数で受け取る。
+# Called by action.yml, which passes the inputs as environment variables.
 set -euo pipefail
 
 setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
@@ -9,11 +9,11 @@ fail() {
   exit 1
 }
 
-# public なリポジトリではファイル自体が公開されているので、設定の間違いとみなして止める。
+# A public repository already exposes the files themselves, so treat it as a misconfiguration and stop.
 [ "${REPO_PRIVATE:-}" = true ] \
   || fail "This action deploys only from a private repository (github.event.repository.private is '${REPO_PRIVATE:-}')."
 
-# アカウント ID と Worker 名は URL に埋め込むので、形式を絞る。
+# The account ID and the Worker name go into URLs, so restrict their format.
 [[ $CLOUDFLARE_ACCOUNT_ID =~ ^[0-9a-f]{32}$ ]] \
   || fail "cloudflare_account_id must be 32 lowercase hexadecimal characters."
 
@@ -26,11 +26,11 @@ assets_dir="$GITHUB_WORKSPACE/$INPUT_ASSETS_DIR"
 [ -d "$assets_dir" ] \
   || fail "assets_dir '$INPUT_ASSETS_DIR' does not exist. Check out the repository and build the site before this action."
 
-# PIN で見られる人は、サイトリポジトリの直下の allowed-emails.txt に1行に1つ書く。
+# The people who can log in with a PIN are listed in allowed-emails.txt at the root of the site repository, one per line.
 emails_file="$GITHUB_WORKSPACE/allowed-emails.txt"
 file_emails=
 if [ -f "$emails_file" ]; then
-  # assets_dir の中にあると、サイトの一部として配信され、許可した人どうしでメールアドレスが見えてしまう。
+  # Inside assets_dir it would be served with the site, and every allowed viewer could read the addresses.
   case "$(cd "$GITHUB_WORKSPACE" && pwd -P)/" in
     "$(cd "$assets_dir" && pwd -P)"/*)
       fail "allowed-emails.txt is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Deploy another directory." ;;
@@ -45,7 +45,7 @@ invalid=$(jq -r 'map(select(test("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") | not)) | joi
 
 api_base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
 
-# 応答を $response に入れ、success が true でなければ 1 を返す。
+# Stores the response in $response and returns 1 unless success is true.
 cf_request() {
   local method=$1 path=$2
   shift 2
@@ -91,11 +91,11 @@ desired_app() {
     }'
 }
 
-# アプリ一覧 ($1) と望むアプリ ($2) を比べ、「動作<TAB>詳細」を返す。
-# アプリ名の括弧内のリポジトリを持ち主とみなし、ほかのリポジトリのアプリには触らない。
+# Compares the app list ($1) with the desired app ($2) and prints "<action><TAB><detail>".
+# The repository in the parentheses of the app name is its owner; apps of other repositories are left alone.
 plan_app() {
   jq -r --argjson desired "$2" --arg repo "$GITHUB_REPOSITORY" --arg worker "$worker_name" '
-    # API が足す項目と並び順の違いを無視して比べるための形
+    # Shape for comparing while ignoring the fields the API adds and differences in order
     def norm: {
       name, type,
       destinations: [.destinations[]? | {type, worker_id, overrides: (.overrides // [])}],
@@ -138,7 +138,7 @@ subdomain=$(jq -r '.result.subdomain // empty' <<<"$response")
 [ -n "$subdomain" ] || fail "This account has no workers.dev subdomain. Do the one-time account setup first: $setup_url"
 url="https://$worker_name.$subdomain.workers.dev"
 
-# 既存の Worker なら、上書きする前に、ほかのリポジトリのサイトでないかを確かめる。
+# Before overwriting an existing Worker, make sure it is not another repository's site.
 if cf_request GET "/workers/workers/$worker_name"; then
   desired=$(desired_app "$(jq -r .result.id <<<"$response")")
   plan=$(plan_app "$apps" "$desired")
@@ -148,8 +148,8 @@ elif ! jq -e 'any(.errors[]?; .code == 10007)' <<<"$response" >/dev/null 2>&1; t
   cf_error "GET /workers/workers/$worker_name"
 fi
 
-# サイトリポジトリの wrangler 設定は読まない。preview_urls や routes のように、
-# Access の守る範囲に関わる設定をこの action の外から入れさせないため。
+# The site repository's wrangler config is never read, so that settings which affect what Access protects,
+# such as preview_urls and routes, cannot come from outside this action.
 config_dir="$RUNNER_TEMP/cloudflare-workers-site-deploy"
 mkdir -p "$config_dir"
 jq -n --arg name "$worker_name" --arg dir "$assets_dir" '{
@@ -159,7 +159,7 @@ jq -n --arg name "$worker_name" --arg dir "$assets_dir" '{
   workers_dev: true,
   preview_urls: false
 }' >"$config_dir/wrangler.json"
-# サイトリポジトリの package.json や .env を npx と wrangler に読ませないため、設定のあるディレクトリで動かす。
+# Run from the config's directory so that npx and wrangler don't read the site repository's package.json or .env.
 (cd "$config_dir" && npx --yes wrangler@4 deploy --config "$config_dir/wrangler.json")
 
 cf_api GET "/workers/workers/$worker_name"
@@ -175,7 +175,7 @@ case $action in
 esac
 
 if [ "$action" != none ]; then
-  # PUT で古いポリシーが置き換わるかを API の仕様から確かめられていないので、書いた結果を読み直す。
+  # The API docs don't confirm that PUT replaces the old policies, so read back what was written.
   cf_api GET /access/apps
   [ "$(plan_app "$response" "$desired" | cut -f1)" = none ] \
     || fail "After the $action, the Access application for Worker $worker_name does not match the desired state. Check it in Zero Trust > Access > Applications."

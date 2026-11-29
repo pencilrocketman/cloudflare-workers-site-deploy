@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy.sh を、tests/fake-bin の curl と npx を相手に動かす。
+# Runs deploy.sh against the fake curl and npx in tests/fake-bin.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -95,7 +95,7 @@ check "invalid email: names the address" logged "not-an-email"
 check "invalid email: calls nothing" no_requests
 
 reset_cf
-# ダッシュボードで「Previews only」を選んだときのアプリ
+# The app you get by choosing "Previews only" in the dashboard
 echo '[{"id": "app-previews", "name": "Previews", "destinations": [{"type": "all_preview_workers"}]}]' >"$cf/apps.json"
 deploy
 check "account-wide app for previews only: fails" failed
