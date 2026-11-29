@@ -150,6 +150,20 @@ cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob
 | `worker_name` | デプロイした Worker の名前 |
 | `url` | サイトの URL |
 
+## サイトを削除する
+
+`scripts/delete-site.sh` に Worker の名前を渡して実行すると、その Worker と Worker ごとのアプリを Cloudflare から削除します。`worker_name` を指定していなければ、Worker の名前はサイトリポジトリの名前です。
+
+```sh
+cloudflare-workers-site-deploy/scripts/delete-site.sh my-site
+```
+
+削除するものを表示したあとで、Worker の名前の入力を求めます。同じ名前を入力したときだけ削除します。確認を省くときは `--yes` を付けます。トークンとアカウント ID は `scripts/new-site.sh` と同じところから読みます。
+
+サイトリポジトリには触りません。サイトリポジトリが残っていると、次の push でサイトがまたデプロイされます。デプロイを止めるには、スクリプトが表示する `gh workflow disable deploy.yml --repo <owner>/my-site` を実行するか、サイトリポジトリを削除します。
+
+Worker をダッシュボードで先に削除していても、スクリプトはアプリの名前からアプリを見つけて削除します。何も残っていなければ何もしません。
+
 ## 注意
 
 - Worker ごとのアプリの名前は `<Worker 名> (<owner>/<repo>)` です。action は括弧の中のリポジトリ名でアプリの持ち主を見分け、別のリポジトリのアプリが守っている Worker にはデプロイしません。
@@ -157,7 +171,6 @@ cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob
 - Worker ごとのアプリは action が管理します。ダッシュボードで変えても、次のデプロイで元に戻ります。
 - Worker ごとのアプリが同じ Worker に2つ以上あると、デプロイが止まります。1つを残して削除してください。
 - `assets_dir: .` にするとリポジトリ全体がデプロイされます。`.github` などを除くには、そのディレクトリに `.assetsignore` を置きます。
-- サイトを片付ける手段はまだありません。Worker と Worker ごとのアプリを手作業で削除します。
 
 ## バージョン
 

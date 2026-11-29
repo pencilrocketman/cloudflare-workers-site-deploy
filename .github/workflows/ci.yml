@@ -37,3 +37,6 @@ jobs:
 
       - name: Test new-site.sh
         run: bash tests/new_site_test.sh
+
+      - name: Test delete-site.sh
+        run: bash tests/delete_site_test.sh
