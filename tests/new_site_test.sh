@@ -58,12 +58,17 @@ new_site() {
   : >"$cf/requests"
   : >"$cf/argv"
   status=0
-  # README のとおり bash <(curl ...) で実行したときは、スクリプトの隣に templates が無い。
-  local run=("$root/scripts/new-site.sh")
-  [ -z "${via_url:-}" ] || run=(<(cat "$root/scripts/new-site.sh"))
-  (cd "$work/cwd" && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID \
-    PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" FAKE_GH="$gh" FAKE_KEYCHAIN="$work/keychain" FAKE_RAW="$work/raw" \
-    bash "${run[@]}" "$@") \
+  (
+    cd "$work/cwd"
+    unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+    export PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" FAKE_GH="$gh" FAKE_KEYCHAIN="$work/keychain" FAKE_RAW="$work/raw"
+    # README のとおり bash <(curl ...) で実行したときは、スクリプトの隣に templates が無い。
+    if [ -n "${via_url:-}" ]; then
+      bash <(cat "$root/scripts/new-site.sh") "$@"
+    else
+      bash "$root/scripts/new-site.sh" "$@"
+    fi
+  ) \
     >"$work/log" 2>&1 || status=$?
 }
 
