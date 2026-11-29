@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cloudflare API の代わり。状態は $FAKE_CF のファイルに持ち、受けたリクエストを $FAKE_CF/requests に、
 # 引数をそのまま $FAKE_CF/argv に残す。
-# POST と PUT は、送られたアプリをそのまま保存する。
+# POST と PUT は、送られたアプリをそのまま保存する。DELETE はアプリと Worker を状態から外す。
 set -euo pipefail
 
 printf '%s\n' "$*" >>"$FAKE_CF/argv"
@@ -58,6 +58,15 @@ case "$method $path" in
     save_apps "$(jq -c --argjson app "$app" --argjson keep "${FAKE_PUT_KEEPS_POLICIES:-false}" '
       map(if .id == $app.id then $app + {policies: ((if $keep then .policies else [] end) + $app.policies)} else . end)' "$cf/apps.json")"
     ok <<<"$app"
+    ;;
+  "DELETE /access/apps/"*)
+    save_apps "$(jq -c --arg id "${path#/access/apps/}" 'map(select(.id != $id))' "$cf/apps.json")"
+    jq -n '{}' | ok
+    ;;
+  "DELETE /workers/scripts/"*)
+    jq -c --arg name "${path#/workers/scripts/}" 'del(.[$name])' "$cf/workers.json" >"$cf/workers.next"
+    mv "$cf/workers.next" "$cf/workers.json"
+    jq -n 'null' | ok
     ;;
   *) echo '{"success": false, "errors": [{"code": 7003, "message": "fake: unexpected request"}], "result": null}' ;;
 esac
