@@ -30,7 +30,10 @@ jobs:
           args: -color templates/deploy.yml
 
       - name: shellcheck
-        run: shellcheck deploy.sh tests/deploy_test.sh tests/fake-bin/*
+        run: shellcheck deploy.sh scripts/*.sh tests/*.sh tests/fake-bin/*
 
-      - name: Test
+      - name: Test deploy.sh
         run: bash tests/deploy_test.sh
+
+      - name: Test new-site.sh
+        run: bash tests/new_site_test.sh
