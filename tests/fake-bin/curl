@@ -7,7 +7,7 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_CF/argv"
 
 # GitHub の raw の URL には、main の中身として $FAKE_RAW のファイルを返す。
-raw_url= out=
+raw_url='' out=''
 for ((i = 1; i <= $#; i++)); do
   case ${!i} in
     https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/*) raw_url=${!i} ;;
