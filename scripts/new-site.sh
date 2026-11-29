@@ -4,6 +4,9 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
+# GitHub の URL から bash <(curl ...) で実行すると、隣に templates が無いので、あとで main から取ってくる。
+templates=$root/templates
+[ -f "$templates/deploy.yml" ] || templates=
 setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
 keychain_service=cloudflare-workers-site-deploy
 
@@ -94,7 +97,7 @@ esac
 # 空のリポジトリには、前の実行が push の前に止まったときも含めて、ファイルを置いて push する。
 if [ "$state" != filled ]; then
   case "$(pwd -P)/" in
-    "$root"/*) fail "This clones $repo into ./$name, which is inside this repository. Run it from the directory where you keep repositories." ;;
+    "$root"/*) [ -z "$templates" ] || fail "This clones $repo into ./$name, which is inside this repository. Run it from the directory where you keep repositories." ;;
   esac
   if [ -e "$name" ]; then
     origin=
@@ -105,6 +108,16 @@ if [ "$state" != filled ]; then
       *) fail "./$name exists and is not a clone of $repo. Move it, or run this from another directory." ;;
     esac
   fi
+fi
+
+# GitHub に書き込む前に取ってきて、取れなければ何も作らずに止める。
+if [ "$state" != filled ] && [ -z "$templates" ]; then
+  templates=$(mktemp -d)
+  trap 'rm -rf "$templates"' EXIT
+  for file in deploy.yml index.html; do
+    curl -fsSL "https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/templates/$file" -o "$templates/$file" \
+      || fail "Could not download templates/$file from GitHub."
+  done
 fi
 
 if [ "$state" = missing ]; then
@@ -121,7 +134,7 @@ gh variable set CLOUDFLARE_ACCOUNT_ID --repo "$repo" --body "$account_id"
 add_file() {
   [ ! -e "$name/$2" ] || return 0
   mkdir -p "$(dirname "$name/$2")"
-  cp "$root/templates/$1" "$name/$2"
+  cp "$templates/$1" "$name/$2"
 }
 
 latest_run() {
