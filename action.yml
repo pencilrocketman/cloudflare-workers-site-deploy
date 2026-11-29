@@ -31,7 +31,7 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
-        # サイトリポジトリの依存は入れないので、その package.json を見てキャッシュを作らせない。
+        # The site repository's dependencies are never installed, so don't build a cache from its package.json.
         package-manager-cache: false
 
     - id: deploy

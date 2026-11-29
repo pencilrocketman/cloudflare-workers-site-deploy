@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Cloudflare API の代わり。状態は $FAKE_CF のファイルに持ち、受けたリクエストを $FAKE_CF/requests に、
-# 引数をそのまま $FAKE_CF/argv に残す。
-# POST と PUT は、送られたアプリをそのまま保存する。DELETE はアプリと Worker を状態から外す。
+# Stands in for the Cloudflare API. Keeps the state in files under $FAKE_CF, records the requests in $FAKE_CF/requests,
+# and the raw arguments in $FAKE_CF/argv.
+# POST and PUT store the app as sent. DELETE removes the app or Worker from the state.
 set -euo pipefail
 
 printf '%s\n' "$*" >>"$FAKE_CF/argv"
 
-# GitHub の raw の URL には、main の中身として $FAKE_RAW のファイルを返す。
+# For GitHub raw URLs, return the files in $FAKE_RAW as the contents of main.
 raw_url='' out=''
 for ((i = 1; i <= $#; i++)); do
   case ${!i} in
@@ -28,7 +28,7 @@ while [ $# -gt 1 ]; do
   case $1 in
     -X) method=$2; shift ;;
     --data-binary) body=$(cat); shift ;;
-    # 本物と同じく、標準入力のヘッダーを読み切る。読まずに終わると、書き込む側が SIGPIPE で失敗しうる。
+    # Read the headers on stdin to the end like the real curl. Exiting without reading can make the writer fail with SIGPIPE.
     -H) [ "$2" != @- ] || cat >/dev/null; shift ;;
   esac
   shift
@@ -47,7 +47,7 @@ save_apps() {
   printf '%s\n' "$1" >"$cf/apps.json"
 }
 
-# API が返すときに足す項目を付ける
+# Add the fields the API adds in its responses
 stored_app() {
   jq -c --arg id "$1" '. + {id: $id, policies: [.policies[] | . + {id: "policy-\($id)", reusable: false, exclude: [], require: [], precedence: 1}]}' <<<"$body"
 }
@@ -70,7 +70,7 @@ case "$method $path" in
     ;;
   "PUT /access/apps/"*)
     app=$(stored_app "${path#/access/apps/}")
-    # FAKE_PUT_KEEPS_POLICIES=true のときは、PUT が古いポリシーを残す API を真似る
+    # With FAKE_PUT_KEEPS_POLICIES=true, mimic an API whose PUT keeps the old policies
     save_apps "$(jq -c --argjson app "$app" --argjson keep "${FAKE_PUT_KEEPS_POLICIES:-false}" '
       map(if .id == $app.id then $app + {policies: ((if $keep then .policies else [] end) + $app.policies)} else . end)' "$cf/apps.json")"
     ok <<<"$app"

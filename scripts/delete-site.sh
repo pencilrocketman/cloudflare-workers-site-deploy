@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# サイトの Worker と Worker ごとの Access アプリを Cloudflare から削除する。サイトリポジトリには触らない。
-# 何度実行しても同じ状態になるように、残っているものだけを削除する。
+# Deletes a site's Worker and its per-Worker Access app from Cloudflare. The site repository is left alone.
+# Deletes only what is left, so every run ends in the same state.
 set -euo pipefail
 
-setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
+setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#first-time-account-setup"
 keychain_service=cloudflare-workers-site-deploy
 
 fail() {
@@ -28,7 +28,7 @@ token=${CLOUDFLARE_API_TOKEN:-}
 [ -n "$token" ] || token=$(security find-generic-password -s "$keychain_service" -w 2>/dev/null) || true
 [ -n "$token" ] || fail "No Cloudflare API token. Set CLOUDFLARE_API_TOKEN, or save it in the keychain: $setup_url"
 
-# 応答を $response に入れ、success が true でなければ 1 を返す。トークンは標準入力から curl に渡す。
+# Stores the response in $response and returns 1 unless success is true. The token goes to curl on stdin.
 cf_request() {
   response=$(printf 'Authorization: Bearer %s\n' "$token" | curl -sS -X "$1" -H @- "https://api.cloudflare.com/client/v4$2") \
     || fail "Could not reach the Cloudflare API ($1 $2)."
@@ -60,7 +60,7 @@ elif ! jq -e 'any(.errors[]?; .code == 10007)' <<<"$response" >/dev/null; then
   cf_error "GET $account/workers/workers/$name"
 fi
 
-# Worker をダッシュボードで先に消していても、action が付けた名前でアプリを見つけて片付ける。
+# Even if the Worker was already deleted in the dashboard, find the app by the name the action gave it and delete it.
 cf_api GET "$account/access/apps"
 apps=$(jq -c --arg id "$worker_id" --arg prefix "$name (" '
   [.result[] | select(any(.destinations[]?; .type == "worker")
@@ -81,14 +81,14 @@ if [ "$yes" != true ]; then
   [ "$answer" = "$name" ] || fail "Not confirmed. Nothing was deleted."
 fi
 
-# アプリを先に消す。Worker の削除が失敗しても、Worker はアカウント全体のアプリで守られたまま残る。
+# Delete the app first. If deleting the Worker then fails, the account-wide app still protects it.
 for app_id in $(jq -r '.[].id' <<<"$apps"); do
   cf_api DELETE "$account/access/apps/$app_id"
 done
 [ -z "$worker_id" ] || cf_api DELETE "$account/workers/scripts/$name"
 
 echo "Deleted."
-# 消したアプリの名前の括弧に、デプロイしていたリポジトリが入っている。
+# The parentheses in the deleted app's name hold the repository that deployed it.
 for repo in $(jq -r '.[].name | capture("\\((?<r>[^()]+/[^()]+)\\)$").r' <<<"$apps"); do
   echo "The next deploy from $repo creates the site again. To stop it, run: gh workflow disable deploy.yml --repo $repo"
 done

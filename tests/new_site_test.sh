@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# scripts/new-site.sh を、tests/fake-bin の gh、curl、security を相手に動かす。
-# git は本物を使い、GitHub のリポジトリの代わりに $gh の bare リポジトリへ push させて、push した中身を確かめる。
+# Runs scripts/new-site.sh against the fake gh, curl and security in tests/fake-bin.
+# git is real: it pushes to bare repositories under $gh in place of GitHub, and the tests check what was pushed.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,7 +13,7 @@ gh=$work/github
 remote=$gh/octo/my-site.git
 failures=0
 
-# 空のリポジトリを clone したときのブランチ名が main にならない git でも、main に push することを確かめる。
+# Make sure it pushes to main even with a git whose branch for an empty clone is not main.
 cat >"$work/gitconfig" <<EOF
 [user]
 	name = Test
@@ -37,7 +37,7 @@ reset() {
   echo "$token" >"$work/keychain/cloudflare-workers-site-deploy"
 }
 
-# octo/my-site を、visibility ($1) のリポジトリとして作る。$2 が push なら、利用者のファイルを push しておく。
+# Creates octo/my-site with visibility $1. If $2 is push, the user's files are pushed to it too.
 make_repo() {
   mkdir -p "$gh/octo/my-site/variables"
   echo "$1" >"$gh/octo/my-site/visibility"
@@ -61,7 +61,7 @@ new_site() {
     cd "$work/cwd"
     unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
     export PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" FAKE_GH="$gh" FAKE_KEYCHAIN="$work/keychain" FAKE_RAW="$work/raw"
-    # README のとおり bash <(curl ...) で実行したときは、スクリプトの隣に templates が無い。
+    # Run with bash <(curl ...) as the README says, templates is not next to the script.
     if [ -n "${via_url:-}" ]; then
       bash <(cat "$root/scripts/new-site.sh") "$@"
     else
@@ -88,7 +88,7 @@ succeeded() { [ "$status" -eq 0 ]; }
 logged() { grep -qF -- "$1" "$work/log"; }
 not_logged() { ! logged "$1"; }
 called_nothing() { [ ! -s "$cf/requests" ] && [ ! -s "$gh/calls" ]; }
-# gh の呼び出しのうち、GitHub の状態を変えるもの
+# The gh calls that change GitHub's state
 writes() { grep -E '^(repo create|repo clone|secret set|variable set|workflow run) ' "$gh/calls" || true; }
 writes_are() { [ "$(writes)" = "$1" ]; }
 wrote_nothing() { [ -z "$(writes)" ]; }
@@ -112,15 +112,15 @@ new_site my-site
 check "no token: fails" failed
 check "no token: shows how to save it in the keychain" \
   logged "security add-generic-password -U -a \"\$USER\" -s cloudflare-workers-site-deploy -w \"\$(pbpaste)\""
-check "no token: points to the setup" logged "#アカウントの初回準備"
+check "no token: points to the setup" logged "#first-time-account-setup"
 check "no token: calls nothing" called_nothing
 
 reset
-# ダッシュボードで「Previews only」を選んだときのアプリ
+# The app you get by choosing "Previews only" in the dashboard
 echo '[{"id": "app-previews", "name": "Previews", "destinations": [{"type": "all_preview_workers"}]}]' >"$cf/apps.json"
 new_site my-site
 check "account-wide app for previews only: fails" failed
-check "account-wide app for previews only: points to the setup" logged "#アカウントの初回準備"
+check "account-wide app for previews only: points to the setup" logged "#first-time-account-setup"
 check "account-wide app for previews only: writes nothing to GitHub" wrote_nothing
 
 reset

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# サイトリポジトリを private で作り、デプロイに要る secret と variable を登録して、デプロイの結果を待つ。
-# 何度実行しても同じ状態になるように、いまの状態を読んでから足りないものだけを作る。
+# Creates a private site repository, sets the secret and variable the deploy needs, and waits for the deploy.
+# Reads the current state first and creates only what is missing, so every run ends in the same state.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-# GitHub の URL から bash <(curl ...) で実行すると、隣に templates が無いので、あとで main から取ってくる。
+# When run from its GitHub URL with bash <(curl ...), templates is not next to the script, so it is fetched from main later.
 templates=$root/templates
 [ -f "$templates/deploy.yml" ] || templates=
-setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
+setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#first-time-account-setup"
 keychain_service=cloudflare-workers-site-deploy
 
 fail() {
@@ -21,7 +21,7 @@ case $1 in
   *) owner='' name=$1 ;;
 esac
 
-# 名前はローカルのディレクトリ名にもなるので、GitHub が使える文字に絞り、. と - で始まる名前も断る。
+# The name is also the local directory name, so allow only the characters GitHub accepts and refuse names starting with . or -.
 [[ $name =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] \
   || fail "Repository name '$name' must be letters, digits, '_', '.', and '-', and must not start with '.' or '-'."
 [ -z "$owner" ] || [[ $owner =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] \
@@ -41,7 +41,7 @@ EOF
   exit 1
 fi
 
-# トークンをコマンドラインに載せないように、ヘッダーは標準入力から curl に渡す。
+# Pass the header to curl on stdin so the token never appears on a command line.
 cf_get() {
   local response
   response=$(printf 'Authorization: Bearer %s\n' "$token" | curl -sS -H @- "https://api.cloudflare.com/client/v4$1") \
@@ -60,7 +60,7 @@ if [ -z "$account_id" ]; then
 fi
 [[ $account_id =~ ^[0-9a-f]{32}$ ]] || fail "CLOUDFLARE_ACCOUNT_ID must be 32 lowercase hexadecimal characters."
 
-# action と同じ前提を、GitHub に書き込む前に確かめる。止めるのは action の役目で、ここは早く気づかせるためにある。
+# Check the same prerequisites as the action before writing to GitHub. The action is what enforces them; this only reports problems earlier.
 apps=$(cf_get "/accounts/$account_id/access/apps")
 jq -e 'any(.result[]; any(.destinations[]?; .type == "all_workers"))' <<<"$apps" >/dev/null \
   || fail "No Access application protects all Workers in this account. Do the one-time account setup first: $setup_url"
@@ -74,8 +74,8 @@ jq -e '.result.subdomain | length > 0' <<<"$subdomain" >/dev/null \
 [ -n "$owner" ] || owner=$(gh api user --jq .login)
 repo=$owner/$name
 
-# リポジトリが無いと gh は失敗するので、終了コードではなく応答の NOT_FOUND で見分ける。
-# shellcheck disable=SC2016 # $owner と $name は GraphQL の変数で、シェルには展開させない
+# gh fails when the repository doesn't exist, so tell that case apart by NOT_FOUND in the response, not by the exit code.
+# shellcheck disable=SC2016 # $owner and $name are GraphQL variables, not for the shell to expand
 state=$(gh api graphql -f owner="$owner" -f name="$name" \
   -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isPrivate isEmpty } }' 2>/dev/null \
   | jq -r '.data.repository as $r
@@ -90,7 +90,7 @@ case $state in
   *) fail "Could not look up $repo on GitHub. Check that gh is logged in with 'gh auth status'." ;;
 esac
 
-# 空のリポジトリには、前の実行が push の前に止まったときも含めて、ファイルを置いて push する。
+# Add the files to an empty repository and push, including when an earlier run stopped before pushing.
 if [ "$state" != filled ]; then
   case "$(pwd -P)/" in
     "$root"/*) [ -z "$templates" ] || fail "This clones $repo into ./$name, which is inside this repository. Run it from the directory where you keep repositories." ;;
@@ -106,7 +106,7 @@ if [ "$state" != filled ]; then
   fi
 fi
 
-# GitHub に書き込む前に取ってきて、取れなければ何も作らずに止める。
+# Fetch them before writing to GitHub, and stop without creating anything if that fails.
 if [ "$state" != filled ] && [ -z "$templates" ]; then
   templates=$(mktemp -d)
   trap 'rm -rf "$templates"' EXIT
@@ -120,11 +120,11 @@ if [ "$state" = missing ]; then
   gh repo create "$repo" --private
 fi
 
-# push で始まる run が secret を読めるように、push より先に登録する。
+# Set them before pushing, so the run the push starts can read the secret.
 printf '%s' "$token" | gh secret set CLOUDFLARE_API_TOKEN --repo "$repo"
 gh variable set CLOUDFLARE_ACCOUNT_ID --repo "$repo" --body "$account_id"
 
-# 置いてあるファイルは上書きしない。
+# Never overwrite a file that is already there.
 add_file() {
   [ ! -e "$name/$2" ] || return 0
   mkdir -p "$(dirname "$name/$2")"
@@ -135,7 +135,7 @@ latest_run() {
   gh run list --repo "$repo" "$@" --limit 1 --json databaseId --jq '.[0].databaseId // empty'
 }
 
-# run は少し遅れて現れるので、$1 と違う run が絞り込み ($2 以降) に現れるまで待つ。
+# Runs show up with a delay, so wait until a run other than $1 matches the filter ($2 onward).
 wait_for_run() {
   local before=$1 id
   shift
@@ -157,7 +157,7 @@ if [ "$state" != filled ]; then
   [ -e "$name/allowed-emails.txt" ] || : >"$name/allowed-emails.txt"
   git -C "$name" add .github/workflows/deploy.yml public/index.html allowed-emails.txt
   git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow, an empty allowed-emails.txt, and a placeholder page"
-  # workflow は main への push で動くので、clone したときのブランチ名によらず main に push する。
+  # The workflow runs on pushes to main, so push to main whatever the cloned branch is called.
   git -C "$name" branch -M main
   git -C "$name" push -u origin main
   run_id=$(wait_for_run "" --commit "$(git -C "$name" rev-parse HEAD)")
@@ -171,7 +171,7 @@ run_url=https://github.com/$repo/actions/runs/$run_id
 echo "Waiting for the deploy run: $run_url"
 gh run watch "$run_id" --repo "$repo" --exit-status --compact || fail "The deploy run did not succeed: $run_url"
 
-# action はサイトの URL を notice の注釈に出す。デプロイは済んでいるので、引けなくても失敗にしない。
+# The action puts the site URL in a notice annotation. The deploy is already done, so not finding it is not a failure.
 site_url=$(gh api "repos/$repo/actions/runs/$run_id/jobs" --jq '.jobs[].id' | while read -r job; do
   gh api "repos/$repo/check-runs/$job/annotations" --jq '.[] | select(.title == "Deployed") | .message'
 done) || true

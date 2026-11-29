@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wrangler deploy の代わり。設定の名前の Worker がなければ作り、受けた引数と設定を $FAKE_CF に残す。
+# Stands in for wrangler deploy. Creates the Worker named in the config if missing, and records the arguments and config in $FAKE_CF.
 set -euo pipefail
 
 printf 'npx %s\n' "$*" >>"$FAKE_CF/requests"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# gh の代わり。GitHub の状態は $FAKE_GH に持ち、受けた引数を $FAKE_GH/calls に残す。
-# リポジトリ <owner>/<name> の中身は bare リポジトリ $FAKE_GH/<owner>/<name>.git で、テストの git 設定が
-# https://github.com/ をそこへ向ける。visibility、secret、variable、dispatch した run は $FAKE_GH/<owner>/<name>/ に置く。
+# Stands in for gh. Keeps the GitHub state in $FAKE_GH and records the arguments it gets in $FAKE_GH/calls.
+# The contents of repository <owner>/<name> are the bare repository $FAKE_GH/<owner>/<name>.git, and the tests' git config
+# points https://github.com/ there. Visibility, secrets, variables and dispatched runs live in $FAKE_GH/<owner>/<name>/.
 set -euo pipefail
 
 printf '%s\n' "$*" >>"$FAKE_GH/calls"
@@ -77,12 +77,12 @@ case "${args[0]:-} ${args[1]:-}" in
     touch "$FAKE_GH/$repo/dispatches"
     id=$((2001 + $(wc -l <"$FAKE_GH/$repo/dispatches")))
     echo "$id" >>"$FAKE_GH/$repo/dispatches"
-    # このファイルがあるリポジトリでは、本物のように、dispatch した run が直後の一覧にはまだ出ない
+    # In a repository with this file, a dispatched run is not in the list right away, like the real one
     [ ! -e "$FAKE_GH/$repo/slow-runs" ] || echo "$id" >"$FAKE_GH/$repo/hidden-run"
     out=https://github.com/$repo/actions/runs/$id
     ;;
   "run list")
-    # push の run は main の先頭のコミットにだけあるものとし、それ以外の絞り込みは dispatch した run を返す。
+    # A push run exists only for the commit at the tip of main; any other filter returns the dispatched runs.
     if [ -n "$commit" ]; then
       ids=$([ "$(git --git-dir="$FAKE_GH/$repo.git" rev-parse -q --verify HEAD)" != "$commit" ] || echo 1001)
     else
@@ -93,7 +93,7 @@ case "${args[0]:-} ${args[1]:-}" in
     ;;
   "run watch")
     echo "Run ${args[2]} completed"
-    # このファイルがあるリポジトリでは、run が失敗する
+    # In a repository with this file, runs fail
     [ ! -e "$FAKE_GH/$repo/run-fails" ] || exit 1
     exit
     ;;
