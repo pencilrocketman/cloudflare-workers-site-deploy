@@ -99,7 +99,7 @@ reset_cf
 echo '[{"id": "app-previews", "name": "Previews", "destinations": [{"type": "all_preview_workers"}]}]' >"$cf/apps.json"
 deploy
 check "account-wide app for previews only: fails" failed
-check "account-wide app for previews only: points to the setup" logged "#アカウントの初回準備"
+check "account-wide app for previews only: points to the setup" logged "#first-time-account-setup"
 check "account-wide app for previews only: does not deploy" not_requested "npx"
 
 reset_cf

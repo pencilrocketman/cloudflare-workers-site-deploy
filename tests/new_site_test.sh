@@ -112,7 +112,7 @@ new_site my-site
 check "no token: fails" failed
 check "no token: shows how to save it in the keychain" \
   logged "security add-generic-password -U -a \"\$USER\" -s cloudflare-workers-site-deploy -w \"\$(pbpaste)\""
-check "no token: points to the setup" logged "#アカウントの初回準備"
+check "no token: points to the setup" logged "#first-time-account-setup"
 check "no token: calls nothing" called_nothing
 
 reset
@@ -120,7 +120,7 @@ reset
 echo '[{"id": "app-previews", "name": "Previews", "destinations": [{"type": "all_preview_workers"}]}]' >"$cf/apps.json"
 new_site my-site
 check "account-wide app for previews only: fails" failed
-check "account-wide app for previews only: points to the setup" logged "#アカウントの初回準備"
+check "account-wide app for previews only: points to the setup" logged "#first-time-account-setup"
 check "account-wide app for previews only: writes nothing to GitHub" wrote_nothing
 
 reset

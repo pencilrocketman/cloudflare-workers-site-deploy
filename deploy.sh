@@ -2,7 +2,7 @@
 # Called by action.yml, which passes the inputs as environment variables.
 set -euo pipefail
 
-setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
+setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#first-time-account-setup"
 
 fail() {
   echo "::error::$*" >&2

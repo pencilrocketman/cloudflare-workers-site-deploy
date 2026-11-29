@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 # When run from its GitHub URL with bash <(curl ...), templates is not next to the script, so it is fetched from main later.
 templates=$root/templates
 [ -f "$templates/deploy.yml" ] || templates=
-setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
+setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#first-time-account-setup"
 keychain_service=cloudflare-workers-site-deploy
 
 fail() {

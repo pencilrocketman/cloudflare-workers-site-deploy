@@ -3,7 +3,7 @@
 # Deletes only what is left, so every run ends in the same state.
 set -euo pipefail
 
-setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#アカウントの初回準備"
+setup_url="https://github.com/pencilrocketman/cloudflare-workers-site-deploy#first-time-account-setup"
 keychain_service=cloudflare-workers-site-deploy
 
 fail() {
