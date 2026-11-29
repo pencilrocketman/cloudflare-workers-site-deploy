@@ -58,9 +58,18 @@ new_site() {
   : >"$cf/requests"
   : >"$cf/argv"
   status=0
-  (cd "$work/cwd" && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID \
-    PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" FAKE_GH="$gh" FAKE_KEYCHAIN="$work/keychain" \
-    bash "$root/scripts/new-site.sh" "$@") >"$work/log" 2>&1 || status=$?
+  (
+    cd "$work/cwd"
+    unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+    export PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" FAKE_GH="$gh" FAKE_KEYCHAIN="$work/keychain" FAKE_RAW="$work/raw"
+    # README のとおり bash <(curl ...) で実行したときは、スクリプトの隣に templates が無い。
+    if [ -n "${via_url:-}" ]; then
+      bash <(cat "$root/scripts/new-site.sh") "$@"
+    else
+      bash "$root/scripts/new-site.sh" "$@"
+    fi
+  ) \
+    >"$work/log" 2>&1 || status=$?
 }
 
 check() {
@@ -213,6 +222,34 @@ mkdir "$work/cwd/my-site"
 new_site my-site
 check "unrelated ./my-site: fails" failed
 check "unrelated ./my-site: writes nothing to GitHub" wrote_nothing
+
+from_url() {
+  via_url=1 new_site "$@"
+}
+raw_files_are() { [ "$(cat "$cf/raw" 2>/dev/null)" = "$1" ]; }
+
+reset
+rm -rf "$work/raw" && mkdir -p "$work/raw/templates"
+echo "workflow on main" >"$work/raw/templates/deploy.yml"
+echo "page on main" >"$work/raw/templates/index.html"
+from_url my-site a@example.com
+check "run from the URL: succeeds" succeeded
+check "run from the URL: downloads both templates from main" raw_files_are "https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/templates/deploy.yml
+https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/templates/index.html"
+check "run from the URL: main has the downloaded workflow" pushed_file_is .github/workflows/deploy.yml "$work/raw/templates/deploy.yml"
+check "run from the URL: main has the downloaded page" pushed_file_is public/index.html "$work/raw/templates/index.html"
+
+reset
+rm -rf "$work/raw" && mkdir -p "$work/raw/templates"
+from_url my-site a@example.com
+check "run from the URL, download fails: fails" failed
+check "run from the URL, download fails: writes nothing to GitHub" wrote_nothing
+
+reset
+make_repo private push
+rm -rf "$work/raw" && mkdir -p "$work/raw/templates"
+from_url my-site
+check "run from the URL, repository with files: succeeds without downloading" succeeded
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures checks failed"

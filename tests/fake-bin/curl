@@ -6,6 +6,22 @@ set -euo pipefail
 
 printf '%s\n' "$*" >>"$FAKE_CF/argv"
 
+# GitHub の raw の URL には、main の中身として $FAKE_RAW のファイルを返す。
+raw_url='' out=''
+for ((i = 1; i <= $#; i++)); do
+  case ${!i} in
+    https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/*) raw_url=${!i} ;;
+    -o) j=$((i + 1)); out=${!j} ;;
+  esac
+done
+if [ -n "$raw_url" ]; then
+  printf '%s\n' "$raw_url" >>"$FAKE_CF/raw"
+  src=$FAKE_RAW/${raw_url#*/main/}
+  [ -f "$src" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+  cp "$src" "$out"
+  exit 0
+fi
+
 method=GET
 body=
 while [ $# -gt 1 ]; do

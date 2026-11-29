@@ -85,14 +85,14 @@ security add-generic-password -U -a "$USER" -s cloudflare-workers-site-deploy -w
 
 `gh`、`git`、`jq` を使います。先に `gh auth login` で GitHub にログインしておきます。
 
-サイトリポジトリを置くディレクトリに移り、`scripts/new-site.sh` にサイトリポジトリの名前と許可するメールアドレスを渡して実行します。次の例では、このリポジトリを `~/src/cloudflare-workers-site-deploy` に clone してあります。
+このリポジトリを clone する必要はありません。サイトリポジトリを置くディレクトリに移り、GitHub にあるスクリプトをそのまま実行します。サイトリポジトリの名前と許可するメールアドレスを渡します。
 
 ```sh
 cd ~/src
-cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob@example.com
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-site alice@example.com bob@example.com
 ```
 
-このリポジトリの中で実行すると、サイトリポジトリの clone がこのリポジトリの中にできてしまうので、clone が要るときはスクリプトが止まります。
+実行するたびに、このリポジトリの `main` にあるスクリプトと `templates` のファイルを使います。`curl ... | bash` の形にすると、bash がスクリプトを標準入力から読むので、`scripts/delete-site.sh` が確認の入力を受け取れません。どちらのスクリプトも `bash <(curl ...)` の形で実行してください。
 
 スクリプトは次の順に動きます。
 
@@ -136,7 +136,7 @@ cloudflare-workers-site-deploy/scripts/new-site.sh my-site alice@example.com bob
 `scripts/delete-site.sh` に Worker の名前を渡して実行すると、その Worker と Worker ごとのアプリを Cloudflare から削除します。`worker_name` を指定していなければ、Worker の名前はサイトリポジトリの名前です。
 
 ```sh
-cloudflare-workers-site-deploy/scripts/delete-site.sh my-site
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/delete-site.sh) my-site
 ```
 
 削除するものを表示したあとで、Worker の名前の入力を求めます。同じ名前を入力したときだけ削除します。確認を省くときは `--yes` を付けます。トークンとアカウント ID は `scripts/new-site.sh` と同じところから読みます。
