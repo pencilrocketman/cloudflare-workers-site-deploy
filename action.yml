@@ -3,7 +3,7 @@ description: Deploy static files from a private repository to a Cloudflare Worke
 
 inputs:
   cloudflare_api_token:
-    description: "Cloudflare API token with Workers Scripts: Edit, Access: Apps and Policies: Edit, and Access: Organizations, Identity Providers, and Groups: Read."
+    description: "Cloudflare API token with Workers Scripts: Edit, Access: Apps and Policies: Edit, and Access: Organizations, Identity Providers, and Groups: Read. With d1_database, also D1: Edit."
     required: true
   cloudflare_account_id:
     description: Cloudflare account ID.
@@ -18,6 +18,10 @@ inputs:
     default: ""
   main:
     description: Worker script to deploy with the static files, relative to the workspace. It must be outside assets_dir. The script gets the static files as env.ASSETS. Defaults to none, which deploys only the static files.
+    required: false
+    default: ""
+  d1_database:
+    description: Name of a D1 database to bind to the Worker script as env.DB. Needs main. The database is created if missing and never deleted. If the workspace has a migrations directory, its migrations are applied before the deploy.
     required: false
     default: ""
 
@@ -47,4 +51,5 @@ runs:
         INPUT_ASSETS_DIR: ${{ inputs.assets_dir }}
         INPUT_WORKER_NAME: ${{ inputs.worker_name }}
         INPUT_MAIN: ${{ inputs.main }}
+        INPUT_D1_DATABASE: ${{ inputs.d1_database }}
       run: bash "$GITHUB_ACTION_PATH/deploy.sh"

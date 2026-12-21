@@ -19,6 +19,7 @@ reset_cf() {
   echo "[$all_workers_app]" >"$cf/apps.json"
   echo '[{"id": "idp-otp", "type": "onetimepin"}, {"id": "idp-cloudflare", "type": "cloudflare"}]' >"$cf/idps.json"
   echo '{}' >"$cf/workers.json"
+  echo '[]' >"$cf/d1.json"
   printf '# Viewers\n\nB@example.com\n a@example.com\na@example.com \n' >"$emails_file"
 }
 
@@ -29,7 +30,7 @@ deploy() {
   env PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" \
     REPO_PRIVATE=true GITHUB_REPOSITORY=octo/My_Site \
     CLOUDFLARE_API_TOKEN=secret-token CLOUDFLARE_ACCOUNT_ID=$account \
-    INPUT_ASSETS_DIR=public INPUT_WORKER_NAME= INPUT_MAIN= \
+    INPUT_ASSETS_DIR=public INPUT_WORKER_NAME= INPUT_MAIN= INPUT_D1_DATABASE= \
     GITHUB_WORKSPACE="$work/workspace" RUNNER_TEMP="$work/tmp" GITHUB_OUTPUT="$work/output" \
     "$@" bash "$root/deploy.sh" >"$work/log" 2>&1 || status=$?
 }
@@ -55,6 +56,8 @@ logged() { grep -qF -- "$1" "$work/log"; }
 not_logged() { ! logged "$1"; }
 body_is() { [ "$(sed -n "s|^$1 ||p" "$cf/requests")" = "$(jq -cS . <<<"$2")" ]; }
 config_is() { [ "$(jq -cS . "$cf/wrangler.json")" = "$(jq -cS . <<<"$1")" ]; }
+# The first request that starts with $1 or $2 starts with $1, and $2 was requested too.
+requested_before() { [[ $(grep -m1 -E "^($1|$2)" "$cf/requests") == "$1"* ]] && requested "$2"; }
 
 created_app=$(cat <<EOF
 {
@@ -124,6 +127,7 @@ check "new site: creates the app" body_is "POST /access/apps" "$created_app"
 check "new site: outputs the URL" grep -qx "url=https://my-site.example.workers.dev" "$work/output"
 check "new site: outputs the Worker name" grep -qx "worker_name=my-site" "$work/output"
 check "new site: does not print the token" not_logged "secret-token"
+check "new site: touches no D1 database" not_requested ".* /d1/"
 
 deploy
 check "same input again: succeeds" succeeded
@@ -192,6 +196,86 @@ deploy INPUT_ASSETS_DIR=src INPUT_MAIN=src/index.ts
 check "Worker script inside assets_dir: fails" failed
 check "Worker script inside assets_dir: says the site would serve it" logged "the site would serve it"
 check "Worker script inside assets_dir: calls nothing" no_requests
+
+migrate="npx --yes wrangler@4 d1 migrations apply"
+wrangler_deploy="npx --yes wrangler@4 deploy"
+database_config=$(cat <<EOF
+{
+  "name": "my-site",
+  "compatibility_date": "2026-10-01",
+  "main": "$work/workspace/src/index.ts",
+  "assets": {"directory": "$work/workspace/public", "binding": "ASSETS"},
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "my-db",
+    "database_id": "d1-1",
+    "migrations_dir": "$work/workspace/migrations"
+  }]
+}
+EOF
+)
+mkdir "$work/workspace/migrations"
+echo 'CREATE TABLE groups (id INTEGER PRIMARY KEY);' >"$work/workspace/migrations/0001_groups.sql"
+
+reset_cf
+# The name search also returns this database, which is not the one asked for.
+echo '[{"uuid": "d1-0", "name": "my-db-old"}]' >"$cf/d1.json"
+deploy INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db
+check "new database: succeeds" succeeded
+check "new database: creates it" body_is "POST /d1/database" '{"name": "my-db"}'
+check "new database: config binds it" config_is "$database_config"
+check "new database: applies the migrations" requested "$migrate my-db --remote --config $work/tmp/"
+check "new database: applies the migrations before deploying" requested_before "$migrate" "$wrangler_deploy"
+check "new database: creates the app" body_is "POST /access/apps" "$created_app"
+
+deploy INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db
+check "same database again: succeeds" succeeded
+check "same database again: creates no database" not_requested "POST /d1/"
+check "same database again: binds the same database" config_is "$database_config"
+
+reset_cf
+deploy INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db FAKE_MIGRATIONS_FAIL=true
+check "failed migration: fails" failed
+check "failed migration: does not deploy" not_requested "$wrangler_deploy"
+
+reset_cf
+deploy INPUT_ASSETS_DIR=migrations INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db
+check "migrations inside assets_dir: fails" failed
+check "migrations inside assets_dir: says the site would serve it" logged "the site would serve it"
+check "migrations inside assets_dir: calls nothing" no_requests
+
+reset_cf
+deploy
+check "migrations without d1_database: succeeds" succeeded
+check "migrations without d1_database: touches no D1 database" not_requested ".* /d1/"
+check "migrations without d1_database: applies no migrations" not_requested "$migrate"
+
+reset_cf
+deploy
+deploy GITHUB_REPOSITORY=someone/my-site INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db
+check "database for another repository's Worker: fails" failed
+check "database for another repository's Worker: creates no database" not_requested "POST /d1/"
+check "database for another repository's Worker: runs no wrangler" not_requested "npx"
+
+rm -r "$work/workspace/migrations"
+reset_cf
+deploy INPUT_MAIN=src/index.ts INPUT_D1_DATABASE=my-db
+check "database without migrations: succeeds" succeeded
+check "database without migrations: applies no migrations" not_requested "$migrate"
+check "database without migrations: binds the database" config_is "$(jq '.d1_databases[0].database_id = "d1-0"' <<<"$database_config")"
+
+reset_cf
+deploy INPUT_D1_DATABASE=my-db
+check "database without a Worker script: fails" failed
+check "database without a Worker script: says it needs main" logged "needs main"
+check "database without a Worker script: calls nothing" no_requests
+
+reset_cf
+deploy INPUT_MAIN=src/index.ts INPUT_D1_DATABASE='my-db&name=x'
+check "invalid database name: fails" failed
+check "invalid database name: calls nothing" no_requests
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures checks failed"

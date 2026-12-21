@@ -53,6 +53,17 @@ if [ -n "$main" ]; then
     || fail "main '$INPUT_MAIN' is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Move it out of assets_dir."
 fi
 
+database=$INPUT_D1_DATABASE
+migrations_dir="$GITHUB_WORKSPACE/migrations"
+if [ -n "$database" ]; then
+  [ -n "$main" ] || fail "d1_database needs main, the Worker script that uses the database."
+  # The name goes into a URL.
+  [[ $database =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] \
+    || fail "d1_database '$database' must be 1 to 64 characters of a-z, 0-9, '_', and '-', starting with a letter or digit."
+  [ ! -d "$migrations_dir" ] || outside_assets_dir "$migrations_dir" \
+    || fail "migrations is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Move it out of assets_dir."
+fi
+
 api_base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
 
 # Stores the response in $response and returns 1 unless success is true.
@@ -158,11 +169,24 @@ elif ! jq -e 'any(.errors[]?; .code == 10007)' <<<"$response" >/dev/null 2>&1; t
   cf_error "GET /workers/workers/$worker_name"
 fi
 
+database_id=
+if [ -n "$database" ]; then
+  # The name parameter searches, so it can also return other databases whose names contain this one.
+  cf_api GET "/d1/database?name=$database"
+  database_id=$(jq -r --arg name "$database" 'first(.result[] | select(.name == $name) | .uuid)' <<<"$response")
+  if [ -z "$database_id" ]; then
+    cf_api POST /d1/database --data-binary @- <<<"$(jq -cn --arg name "$database" '{name: $name}')"
+    database_id=$(jq -r .result.uuid <<<"$response")
+    echo "Created the D1 database $database."
+  fi
+fi
+
 # The site repository's wrangler config is never read, so that settings which affect what Access protects,
 # such as preview_urls and routes, cannot come from outside this action.
 config_dir="$RUNNER_TEMP/cloudflare-workers-site-deploy"
 mkdir -p "$config_dir"
-jq -n --arg name "$worker_name" --arg dir "$assets_dir" --arg main "$main" '{
+jq -n --arg name "$worker_name" --arg dir "$assets_dir" --arg main "$main" \
+  --arg database "$database" --arg database_id "$database_id" --arg migrations_dir "$migrations_dir" '{
   name: $name,
   compatibility_date: "2026-10-01",
   assets: {directory: $dir},
@@ -170,8 +194,15 @@ jq -n --arg name "$worker_name" --arg dir "$assets_dir" --arg main "$main" '{
   preview_urls: false
 }
 # Requests that match a file get it without running the script. The binding lets the script serve files for other paths.
-| if $main == "" then . else .main = $main | .assets.binding = "ASSETS" end' >"$config_dir/wrangler.json"
+| if $main == "" then . else .main = $main | .assets.binding = "ASSETS" end
+| if $database == "" then . else .d1_databases = [{
+    binding: "DB", database_name: $database, database_id: $database_id, migrations_dir: $migrations_dir
+  }] end' >"$config_dir/wrangler.json"
 # Run from the config's directory so that npx and wrangler don't read the site repository's package.json or .env.
+# Migrate first, so that the new script never runs against the old schema.
+if [ -n "$database" ] && [ -d "$migrations_dir" ]; then
+  (cd "$config_dir" && npx --yes wrangler@4 d1 migrations apply "$database" --remote --config "$config_dir/wrangler.json")
+fi
 (cd "$config_dir" && npx --yes wrangler@4 deploy --config "$config_dir/wrangler.json")
 
 cf_api GET "/workers/workers/$worker_name"

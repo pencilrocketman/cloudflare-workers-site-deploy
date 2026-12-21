@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# Stands in for wrangler deploy. Creates the Worker named in the config if missing, and records the arguments and config in $FAKE_CF.
+# Stands in for wrangler deploy and wrangler d1 migrations apply, and records the arguments in $FAKE_CF/requests.
+# A deploy creates the Worker named in the config if missing, and saves the config in $FAKE_CF.
 set -euo pipefail
 
 printf 'npx %s\n' "$*" >>"$FAKE_CF/requests"
 for config; do :; done
+if [ "$3 $4 $5" = "d1 migrations apply" ]; then
+  # Like wrangler, fail for a database the config doesn't bind. FAKE_MIGRATIONS_FAIL=true mimics a migration that fails.
+  jq -e --arg name "$6" 'any(.d1_databases[]?; .database_name == $name)' "$config" >/dev/null
+  [ "${FAKE_MIGRATIONS_FAIL:-}" != true ] || exit 1
+  exit 0
+fi
 cp "$config" "$FAKE_CF/wrangler.json"
 jq -c --arg name "$(jq -r .name "$config")" '.[$name] //= "worker-\($name)"' "$FAKE_CF/workers.json" >"$FAKE_CF/workers.tmp"
 mv "$FAKE_CF/workers.tmp" "$FAKE_CF/workers.json"
