@@ -26,15 +26,18 @@ assets_dir="$GITHUB_WORKSPACE/$INPUT_ASSETS_DIR"
 [ -d "$assets_dir" ] \
   || fail "assets_dir '$INPUT_ASSETS_DIR' does not exist. Check out the repository and build the site before this action."
 
+# Returns 1 if directory $1 is assets_dir or inside it, where the site would serve its files.
+outside_assets_dir() {
+  case "$(cd "$1" && pwd -P)/" in "$(cd "$assets_dir" && pwd -P)"/*) return 1 ;; esac
+}
+
 # The people who can log in with a PIN are listed in allowed-emails.txt at the root of the site repository, one per line.
 emails_file="$GITHUB_WORKSPACE/allowed-emails.txt"
 file_emails=
 if [ -f "$emails_file" ]; then
-  # Inside assets_dir it would be served with the site, and every allowed viewer could read the addresses.
-  case "$(cd "$GITHUB_WORKSPACE" && pwd -P)/" in
-    "$(cd "$assets_dir" && pwd -P)"/*)
-      fail "allowed-emails.txt is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Deploy another directory." ;;
-  esac
+  # Inside assets_dir every allowed viewer could read the addresses.
+  outside_assets_dir "$GITHUB_WORKSPACE" \
+    || fail "allowed-emails.txt is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Deploy another directory."
   file_emails=$(cat "$emails_file")
 fi
 
