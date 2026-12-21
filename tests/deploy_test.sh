@@ -8,7 +8,8 @@ trap 'rm -rf "$work"' EXIT
 account=0123456789abcdef0123456789abcdef
 cf=$work/cf
 failures=0
-mkdir -p "$work/workspace/public" "$work/tmp"
+mkdir -p "$work/workspace/public" "$work/workspace/src" "$work/tmp"
+echo 'export default {};' >"$work/workspace/src/index.ts"
 emails_file=$work/workspace/allowed-emails.txt
 
 all_workers_app='{"id": "app-all", "name": "All Workers", "type": "self_hosted", "destinations": [{"type": "all_workers"}]}'
@@ -28,7 +29,7 @@ deploy() {
   env PATH="$root/tests/fake-bin:$PATH" FAKE_CF="$cf" \
     REPO_PRIVATE=true GITHUB_REPOSITORY=octo/My_Site \
     CLOUDFLARE_API_TOKEN=secret-token CLOUDFLARE_ACCOUNT_ID=$account \
-    INPUT_ASSETS_DIR=public INPUT_WORKER_NAME= \
+    INPUT_ASSETS_DIR=public INPUT_WORKER_NAME= INPUT_MAIN= \
     GITHUB_WORKSPACE="$work/workspace" RUNNER_TEMP="$work/tmp" GITHUB_OUTPUT="$work/output" \
     "$@" bash "$root/deploy.sh" >"$work/log" 2>&1 || status=$?
 }
@@ -166,6 +167,31 @@ deploy INPUT_ASSETS_DIR=.
 check "file inside assets_dir: fails" failed
 check "file inside assets_dir: says the site would serve it" logged "the site would serve it"
 check "file inside assets_dir: calls nothing" no_requests
+
+reset_cf
+deploy INPUT_MAIN=src/index.ts
+check "Worker script: succeeds" succeeded
+check "Worker script: config adds the script and binds the assets" config_is "{
+  \"name\": \"my-site\",
+  \"compatibility_date\": \"2026-10-01\",
+  \"main\": \"$work/workspace/src/index.ts\",
+  \"assets\": {\"directory\": \"$work/workspace/public\", \"binding\": \"ASSETS\"},
+  \"workers_dev\": true,
+  \"preview_urls\": false
+}"
+check "Worker script: creates the app" body_is "POST /access/apps" "$created_app"
+
+reset_cf
+deploy INPUT_MAIN=src/missing.ts
+check "missing Worker script: fails" failed
+check "missing Worker script: names it" logged "src/missing.ts"
+check "missing Worker script: calls nothing" no_requests
+
+reset_cf
+deploy INPUT_ASSETS_DIR=src INPUT_MAIN=src/index.ts
+check "Worker script inside assets_dir: fails" failed
+check "Worker script inside assets_dir: says the site would serve it" logged "the site would serve it"
+check "Worker script inside assets_dir: calls nothing" no_requests
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures checks failed"

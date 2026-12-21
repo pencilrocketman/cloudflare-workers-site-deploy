@@ -16,6 +16,10 @@ inputs:
     description: Worker name. Defaults to the repository name. Letters are lowercased, and characters other than a-z, 0-9, and '-' become '-'.
     required: false
     default: ""
+  main:
+    description: Worker script to deploy with the static files, relative to the workspace. It must be outside assets_dir. The script gets the static files as env.ASSETS. Defaults to none, which deploys only the static files.
+    required: false
+    default: ""
 
 outputs:
   worker_name:
@@ -42,4 +46,5 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
         INPUT_ASSETS_DIR: ${{ inputs.assets_dir }}
         INPUT_WORKER_NAME: ${{ inputs.worker_name }}
+        INPUT_MAIN: ${{ inputs.main }}
       run: bash "$GITHUB_ACTION_PATH/deploy.sh"

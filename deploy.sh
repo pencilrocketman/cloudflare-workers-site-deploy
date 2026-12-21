@@ -46,6 +46,13 @@ emails=$(jq -cn --arg s "$file_emails" \
 invalid=$(jq -r 'map(select(test("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") | not)) | join(", ")' <<<"$emails")
 [ -z "$invalid" ] || fail "allowed-emails.txt has invalid addresses: $invalid"
 
+main=${INPUT_MAIN:+$GITHUB_WORKSPACE/$INPUT_MAIN}
+if [ -n "$main" ]; then
+  [ -f "$main" ] || fail "main '$INPUT_MAIN' does not exist."
+  outside_assets_dir "$(dirname "$main")" \
+    || fail "main '$INPUT_MAIN' is inside assets_dir '$INPUT_ASSETS_DIR', so the site would serve it. Move it out of assets_dir."
+fi
+
 api_base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
 
 # Stores the response in $response and returns 1 unless success is true.
@@ -155,13 +162,15 @@ fi
 # such as preview_urls and routes, cannot come from outside this action.
 config_dir="$RUNNER_TEMP/cloudflare-workers-site-deploy"
 mkdir -p "$config_dir"
-jq -n --arg name "$worker_name" --arg dir "$assets_dir" '{
+jq -n --arg name "$worker_name" --arg dir "$assets_dir" --arg main "$main" '{
   name: $name,
   compatibility_date: "2026-10-01",
   assets: {directory: $dir},
   workers_dev: true,
   preview_urls: false
-}' >"$config_dir/wrangler.json"
+}
+# Requests that match a file get it without running the script. The binding lets the script serve files for other paths.
+| if $main == "" then . else .main = $main | .assets.binding = "ASSETS" end' >"$config_dir/wrangler.json"
 # Run from the config's directory so that npx and wrangler don't read the site repository's package.json or .env.
 (cd "$config_dir" && npx --yes wrangler@4 deploy --config "$config_dir/wrangler.json")
 
