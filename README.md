@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-A GitHub Action that deploys the static files in a private GitHub repository as a Cloudflare Worker protected by Cloudflare Access.
+A GitHub Action that deploys the static files in a private GitHub repository as a Cloudflare Worker protected by Cloudflare Access. It can also deploy a Worker script with them and bind a D1 database to it.
 
 Only these people can view a deployed site:
 
@@ -25,8 +25,9 @@ The action runs these steps:
 1. Checks that it runs from a private repository and that the inputs are well-formed.
 2. Checks that the account-wide app and the two login methods (Cloudflare and One-time PIN) exist. If not, it stops without deploying.
 3. If a Worker with the same name belongs to another repository, it stops without deploying.
-4. Generates the wrangler config and deploys. It ignores the site repository's wrangler config and turns preview URLs off.
-5. Creates or updates the per-Worker app, then reads it back to confirm it matches. If the app already matches, it writes nothing.
+4. With `d1_database`, finds the D1 database by name and creates it if missing. If there is a `migrations` directory, it applies the migrations in it.
+5. Generates the wrangler config and deploys. It ignores the site repository's wrangler config and turns preview URLs off.
+6. Creates or updates the per-Worker app, then reads it back to confirm it matches. If the app already matches, it writes nothing.
 
 ## First-time account setup
 
@@ -64,12 +65,13 @@ Create a custom token with these permissions:
 | Account | Workers Scripts: Edit |
 | Account | Access: Apps and Policies: Edit |
 | Account | Access: Organizations, Identity Providers, and Groups: Read |
+| Account | D1: Edit |
 
-Limit the token to the account you deploy to.
+D1: Edit is needed only if a site sets `d1_database`. Limit the token to the account you deploy to.
 
 One token per account is enough. Register the same token in every site repository.
 
-This token can change every Worker and all Access settings in the account. Anyone who can write to a site repository can use the token through a workflow, so give write access only to people you trust. To let someone just view a site, add them to `allowed-emails.txt`.
+This token can change every Worker and all Access settings in the account, and with D1: Edit every D1 database too. Anyone who can write to a site repository can use the token through a workflow, so give write access only to people you trust. To let someone just view a site, add them to `allowed-emails.txt`.
 
 ### 6. Save the token in the keychain (macOS)
 
@@ -130,6 +132,23 @@ Push the change to `main`, and that deploy updates Access. People whose address 
 
 If `allowed-emails.txt` is inside `assets_dir`, the site would serve it, so the action stops without deploying. With `assets_dir: .`, move the files to deploy into another directory.
 
+### Using a Worker script and a D1 database
+
+When a site needs more than static files, set `main` to its Worker script, such as `src/index.ts`. A request for a path that matches a file in `assets_dir` gets that file without running the script. Other requests run the script, which can serve the static files through `env.ASSETS`.
+
+To keep data, also set `d1_database` to a database name. The script uses the database as `env.DB`. If the database doesn't exist, the action creates it. Put SQL migrations in `migrations` at the root of the site repository; before each deploy, the action applies the ones not applied yet with `wrangler d1 migrations apply`. If a migration fails, the action stops without deploying.
+
+```yaml
+      - uses: pencilrocketman/cloudflare-workers-site-deploy@v1
+        with:
+          cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          main: src/index.ts
+          d1_database: my-site
+```
+
+If `main` or `migrations` is inside `assets_dir`, the site would serve it, so the action stops without deploying.
+
 ### inputs
 
 | Name | Required | Default | Description |
@@ -138,6 +157,8 @@ If `allowed-emails.txt` is inside `assets_dir`, the site would serve it, so the 
 | `cloudflare_account_id` | yes | | Cloudflare account ID |
 | `assets_dir` | | `public` | Directory to deploy, relative to the workspace |
 | `worker_name` | | repository name | Worker name. Lowercased, with characters other than letters, digits and hyphens replaced by hyphens |
+| `main` | | none | Worker script, relative to the workspace. Must be outside `assets_dir` |
+| `d1_database` | | none | Name of the D1 database to bind as `env.DB`: lowercase letters, digits, `_` and `-`. Needs `main` |
 
 ### outputs
 
@@ -160,12 +181,15 @@ It leaves the site repository alone. While the site repository exists, the next 
 
 If you already deleted the Worker in the dashboard, the script still finds the app by its name and deletes it. If nothing is left, it does nothing.
 
+It doesn't delete the D1 database, so the data stays. If you no longer need it, delete it in the Cloudflare dashboard.
+
 ## Notes
 
 - A per-Worker app is named `<worker name> (<owner>/<repo>)`. The action identifies the app's owner by the repository in the parentheses, and doesn't deploy to a Worker that another repository's app protects.
 - If you rename the repository while `worker_name` is set, the parentheses in the app name still hold the old name, so the deploy stops. In the Cloudflare dashboard, change the repository in the app name's parentheses to the new name, or delete the app, then run again. Without `worker_name`, a new Worker with the new name is created, and the old Worker and app remain.
 - The action manages the per-Worker app. Changes made in the dashboard are reverted on the next deploy.
 - If a Worker has two or more per-Worker apps, the deploy stops. Delete all but one.
+- Sites that set the same `d1_database` share one database. Give each site its own name.
 - `assets_dir: .` deploys the whole repository. To exclude `.github` and the like, put a `.assetsignore` in that directory.
 
 ## Versions

@@ -2,7 +2,7 @@
 
 [English](README.md) | [日本語](README.ja.md) | 简体中文
 
-这是一个 GitHub Action，把 private GitHub 仓库中的静态文件部署为受 Cloudflare Access 保护的 Cloudflare Worker。
+这是一个 GitHub Action，把 private GitHub 仓库中的静态文件部署为受 Cloudflare Access 保护的 Cloudflare Worker。也可以同时部署 Worker 脚本，并为脚本绑定 D1 数据库。
 
 部署后的网站只有以下人员可以查看：
 
@@ -25,8 +25,9 @@ action 按以下顺序运行：
 1. 确认运行来源是 private 仓库，并确认输入的格式。
 2. 确认账户级应用和两种登录方式（Cloudflare 和 One-time PIN）存在。如果不存在，不部署并停止。
 3. 如果同名的 Worker 属于其他仓库，不部署并停止。
-4. 生成 wrangler 配置并部署。不使用网站仓库的 wrangler 配置，并关闭 preview URL。
-5. 创建或更新 Worker 级应用，写入后重新读取，确认与配置一致。如果应用已经与配置一致，则不写入任何内容。
+4. 指定了 `d1_database` 时，按名称查找 D1 数据库，不存在则创建。如果有 `migrations` 目录，就应用其中的迁移。
+5. 生成 wrangler 配置并部署。不使用网站仓库的 wrangler 配置，并关闭 preview URL。
+6. 创建或更新 Worker 级应用，写入后重新读取，确认与配置一致。如果应用已经与配置一致，则不写入任何内容。
 
 ## 账户的首次准备
 
@@ -64,12 +65,13 @@ Access 是 Zero Trust 的功能，所以要在账户中启用 Zero Trust。Free 
 | Account | Workers Scripts: Edit |
 | Account | Access: Apps and Policies: Edit |
 | Account | Access: Organizations, Identity Providers, and Groups: Read |
+| Account | D1: Edit |
 
-令牌可使用的账户只限部署目标账户。
+只有当有网站指定 `d1_database` 时才需要 D1: Edit。令牌可使用的账户只限部署目标账户。
 
 每个账户创建一个令牌就够了。在所有网站仓库中登记同一个令牌。
 
-有了这个令牌，就能更改账户中所有 Worker 和 Access 的设置。能写入网站仓库的人可以通过 workflow 使用该令牌，所以只把写入权限交给可信任的人。只想让某人查看网站时，把他添加到 `allowed-emails.txt`。
+有了这个令牌，就能更改账户中所有 Worker 和 Access 的设置。赋予 D1: Edit 时，还能更改所有 D1 数据库。能写入网站仓库的人可以通过 workflow 使用该令牌，所以只把写入权限交给可信任的人。只想让某人查看网站时，把他添加到 `allowed-emails.txt`。
 
 ### 6. 把令牌保存到钥匙串（macOS）
 
@@ -130,6 +132,23 @@ bob@example.com
 
 如果 `allowed-emails.txt` 位于 `assets_dir` 中，它会作为网站的一部分被公开，因此 action 不部署并停止。`assets_dir: .` 时，请把要部署的文件移到其他目录。
 
+### 使用 Worker 脚本和 D1 数据库
+
+网站只靠静态文件不够时，把 Worker 脚本（如 `src/index.ts`）指定为 `main`。路径与 `assets_dir` 中的文件一致的请求，不运行脚本，直接返回该文件。其他请求会运行脚本，脚本也可以通过 `env.ASSETS` 返回静态文件。
+
+要保存数据时，再把数据库名称指定为 `d1_database`。脚本通过 `env.DB` 使用数据库。数据库不存在时，action 会创建它。把 SQL 迁移文件放在网站仓库根目录的 `migrations` 目录中，action 每次部署前会先用 `wrangler d1 migrations apply` 应用尚未应用的迁移。迁移失败时，不部署并停止。
+
+```yaml
+      - uses: pencilrocketman/cloudflare-workers-site-deploy@v1
+        with:
+          cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          main: src/index.ts
+          d1_database: my-site
+```
+
+如果 `main` 或 `migrations` 位于 `assets_dir` 中，它们会作为网站的一部分被公开，因此 action 不部署并停止。
+
 ### inputs
 
 | 名称 | 必需 | 默认值 | 说明 |
@@ -138,6 +157,8 @@ bob@example.com
 | `cloudflare_account_id` | ○ | | Cloudflare 的账户 ID |
 | `assets_dir` | | `public` | 要部署的目录，写相对于 workspace 的路径 |
 | `worker_name` | | 仓库名 | Worker 名。转为小写，字母、数字和连字符以外的字符替换为连字符 |
+| `main` | | 无 | Worker 脚本，写相对于 workspace 的路径。必须位于 `assets_dir` 之外 |
+| `d1_database` | | 无 | 以 `env.DB` 绑定的 D1 数据库名称，使用小写字母、数字、`_` 和 `-`。需要同时指定 `main` |
 
 ### outputs
 
@@ -160,12 +181,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 
 即使已在控制台中先删除了 Worker，脚本也会根据应用名称找到应用并删除。如果什么都没有剩下，则什么也不做。
 
+`scripts/delete-site.sh` 不会删除 D1 数据库，数据会保留。不再需要时，请在 Cloudflare 控制台中删除。
+
 ## 注意事项
 
 - Worker 级应用的名称是 `<Worker 名> (<owner>/<repo>)`。action 根据括号中的仓库名识别应用的所有者，不会部署到由其他仓库的应用保护的 Worker。
 - 在指定了 `worker_name` 的情况下更改仓库名，应用名括号中仍是旧名称，因此部署会停止。请在 Cloudflare 控制台中把应用名括号中的内容改为新的仓库名，或删除应用后再运行。如果没有指定 `worker_name`，会另外创建一个新名称的 Worker，旧的 Worker 和应用会保留。
 - Worker 级应用由 action 管理。即使在控制台中更改，下一次部署时也会恢复原状。
 - 同一个 Worker 有两个以上的 Worker 级应用时，部署会停止。请只保留一个，删除其余的。
+- 指定了相同 `d1_database` 的网站共用同一个数据库。请为每个网站使用不同的名称。
 - `assets_dir: .` 会部署整个仓库。要排除 `.github` 等，请在该目录中放置 `.assetsignore`。
 
 ## 版本

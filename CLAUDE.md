@@ -1,6 +1,6 @@
 # cloudflare-workers-site-deploy
 
-private な GitHub リポジトリの静的ファイルを、Cloudflare Access で守った Worker としてデプロイする GitHub Action。
+private な GitHub リポジトリの静的ファイルを、Cloudflare Access で守った Worker としてデプロイする GitHub Action。Worker のスクリプトも一緒にデプロイでき、スクリプトに D1 データベースをつなぐこともできる。
 計画と経緯は `docs/plan.md` にある。
 
 ## 変えない決まり
