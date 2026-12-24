@@ -106,6 +106,21 @@ check "extra argument: fails" failed
 check "extra argument: shows the usage" logged "usage: scripts/new-site.sh [<owner>/]<name>"
 check "extra argument: calls nothing" called_nothing
 
+for args in "" "--template" "my-site --template" "my-site --unknown"; do
+  reset
+  # shellcheck disable=SC2086 # split into arguments
+  new_site $args
+  check "arguments '$args': fails" failed
+  check "arguments '$args': shows the usage" logged "usage: scripts/new-site.sh [<owner>/]<name>"
+  check "arguments '$args': calls nothing" called_nothing
+done
+
+reset
+new_site my-site --template nope
+check "unknown template: fails" failed
+check "unknown template: names the available one" logged "Unknown template 'nope'. The available template is: trip"
+check "unknown template: calls nothing" called_nothing
+
 reset
 rm "$work/keychain/cloudflare-workers-site-deploy"
 new_site my-site
@@ -157,9 +172,24 @@ workflow run deploy.yml --repo octo/my-site"
 check "same command again: pushes nothing" main_is "$pushed"
 check "same command again: prints the dispatched run" logged "Run: https://github.com/octo/my-site/actions/runs/2001 (success)"
 
+new_site my-site --template trip
+check "template for a repository with files: succeeds" succeeded
+check "template for a repository with files: pushes nothing" main_is "$pushed"
+check "template for a repository with files: says it was not used" logged "octo/my-site already has files, so the trip template was not used."
+
 touch "$gh/octo/my-site/slow-runs"
 new_site my-site
-check "run that shows up late: waits for it" logged "Run: https://github.com/octo/my-site/actions/runs/2002 (success)"
+check "run that shows up late: waits for it" logged "Run: https://github.com/octo/my-site/actions/runs/2003 (success)"
+
+for args in "my-site --template trip" "--template=trip my-site"; do
+  reset
+  # shellcheck disable=SC2086 # split into arguments
+  new_site $args
+  check "'$args': succeeds" succeeded
+  check "'$args': main has the trip page" pushed_file_is public/index.html "$root/templates/trip.html"
+  check "'$args': main has the workflow template" pushed_file_is .github/workflows/deploy.yml "$root/templates/deploy.yml"
+  check "'$args': prints no note" not_logged "note:"
+done
 
 reset
 make_repo private push
@@ -209,6 +239,15 @@ check "empty repository with a clone: main has the workflow template" pushed_fil
 check "empty repository with a clone: pushes no other file" not_pushed notes.txt
 
 reset
+make_repo private
+git clone -q https://github.com/octo/my-site.git "$work/cwd/my-site" 2>/dev/null
+mkdir "$work/cwd/my-site/public"
+cp "$work/own-page.html" "$work/cwd/my-site/public/index.html"
+new_site my-site --template trip
+check "template for a clone with a page: does not overwrite the page" pushed_file_is public/index.html "$work/own-page.html"
+check "template for a clone with a page: says it was not used" logged "./my-site already has public/index.html, so the trip template was not used."
+
+reset
 mkdir "$work/cwd/my-site"
 new_site my-site
 check "unrelated ./my-site: fails" failed
@@ -229,6 +268,12 @@ check "run from the URL: downloads both templates from main" raw_files_are "http
 https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/templates/index.html"
 check "run from the URL: main has the downloaded workflow" pushed_file_is .github/workflows/deploy.yml "$work/raw/templates/deploy.yml"
 check "run from the URL: main has the downloaded page" pushed_file_is public/index.html "$work/raw/templates/index.html"
+
+reset
+echo "trip page on main" >"$work/raw/templates/trip.html"
+from_url my-site --template trip
+check "run from the URL with a template: succeeds" succeeded
+check "run from the URL with a template: main has the downloaded trip page" pushed_file_is public/index.html "$work/raw/templates/trip.html"
 
 reset
 rm -rf "$work/raw" && mkdir -p "$work/raw/templates"

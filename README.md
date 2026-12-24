@@ -101,7 +101,7 @@ The script runs these steps:
 1. Checks that the first-time account setup is done. If not, it stops without writing anything to GitHub.
 2. Creates the private repository `<owner>/my-site` if it doesn't exist. The owner is the GitHub user logged in with gh. If a public repository with that name exists, it stops.
 3. Sets the secret `CLOUDFLARE_API_TOKEN` and the variable `CLOUDFLARE_ACCOUNT_ID`.
-4. If the site repository is empty, clones it to `./my-site`, adds [`templates/deploy.yml`](templates/deploy.yml), an empty `allowed-emails.txt` and a placeholder page `public/index.html`, and pushes to `main`. If `./my-site` exists and is not a clone of that site repository, it stops. If the site repository has files, it leaves them alone and runs the workflow.
+4. If the site repository is empty, clones it to `./my-site`, adds [`templates/deploy.yml`](templates/deploy.yml), an empty `allowed-emails.txt` and the first page `public/index.html` (a placeholder, unless you choose a template), and pushes to `main`. If `./my-site` exists and is not a clone of that site repository, it stops. If the site repository has files, it leaves them alone and runs the workflow.
 5. Waits for the deploy to finish and prints the site URL. If the deploy fails, it prints the URL of the workflow run and stops.
 
 If it stops partway, run the same command again. It doesn't recreate what exists and creates only what is missing.
@@ -115,6 +115,18 @@ You can also:
 - If the token can use more than one account, put the account ID to deploy to in the environment variable `CLOUDFLARE_ACCOUNT_ID`.
 
 To update a site, push to the site repository's `main`. For a site that needs a build, build it between `actions/checkout` and this action in `.github/workflows/deploy.yml`, and set `assets_dir` to the output directory.
+
+### Starting from a trip schedule
+
+Add `--template trip` to start the site from a trip schedule instead of the placeholder page:
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-trip --template trip
+```
+
+The page is [`templates/trip.html`](templates/trip.html), one Japanese HTML file made for phones. It has tabs for the day-by-day schedule, bookings, preparation, and background reading. Everything in it is sample text, so edit `public/index.html` in the site repository and push.
+
+The template is used only when the site repository is empty. It never replaces a page that is already there.
 
 ### Changing who can view a site
 
