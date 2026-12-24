@@ -1,0 +1,408 @@
+<!doctype html>
+<!--
+  旅のしおりのひな形です。文章、日付、名前、リンクはすべて仮のものなので、自分の旅行に書き換えます。
+  - 色を変えるときは、下の :root の値を変えます。
+  - 使わない部分は、そのまとまりごと消します。タブを消すときは、<nav> のボタンと <section> の両方を消します。
+  - 日時は現地時間で書きます。調べずに見積もった時刻などには「目安」「要確認」と付けます。
+  - 使える印：<span class="ok">予約済み</span>、<span class="tag">祝日</span>、<span class="drive">約 1 時間</span>（車での移動）、
+    <a class="map">（地図へのリンク）、<a class="doc">（チケットや控えへのリンク）
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旅行のタイトル</title>
+<style>
+  :root {
+    --fg: #3d2a1e;
+    --muted: #7a6455;
+    --line: #f1dcc8;
+    --bg: #fdf6ee;
+    --card: #fff;
+    --accent: #e8731a;
+    --accent-deep: #c4561a;
+    --accent-soft: #fde8d4;
+    --sky: #2f7f86;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    line-height: 1.75;
+  }
+  .hero {
+    background: linear-gradient(135deg, #f59a3c 0%, #e8731a 55%, #c4561a 100%);
+    color: #fff;
+    padding: 36px 16px 44px;
+    border-radius: 0 0 28px 28px;
+    box-shadow: 0 6px 20px rgba(196, 86, 26, .25);
+  }
+  .hero > div { max-width: 760px; margin: 0 auto; }
+  .hero .kicker { font-size: .85rem; font-weight: 700; letter-spacing: .15em; opacity: .9; margin: 0; }
+  h1 { font-size: 1.8rem; margin: 4px 0 8px; line-height: 1.3; }
+  .hero .lead { color: #fff6ec; margin: 0; }
+  main { max-width: 760px; margin: 0 auto; padding: 8px 16px 64px; }
+  h2 {
+    font-size: 1.25rem; margin: 44px 0 12px; padding: 0 0 6px 12px;
+    border-left: 6px solid var(--accent); border-bottom: 2px dashed var(--line);
+  }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; color: var(--accent-deep); }
+  p { margin: 8px 0; }
+  .note { font-size: .9rem; color: var(--muted); }
+  .must {
+    background: var(--card); border: 3px solid var(--accent); border-radius: 18px;
+    padding: 16px 18px; margin: 16px 0;
+    box-shadow: 0 8px 24px rgba(232, 115, 26, .18);
+  }
+  .must strong { font-size: 1.1rem; color: var(--accent-deep); }
+  .day, .plan {
+    background: var(--card); border: 1px solid var(--line); border-left: 5px solid #f5b47a;
+    border-radius: 14px; padding: 12px 16px; margin: 12px 0;
+    box-shadow: 0 2px 6px rgba(61, 42, 30, .05);
+  }
+  .day header { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .day .date {
+    font-weight: 800; font-size: 1rem; background: var(--accent-soft); color: var(--accent-deep);
+    padding: 0 10px; border-radius: 8px;
+  }
+  .where { color: var(--muted); font-size: .9rem; }
+  .day > .where:last-child::before { content: "🛏 "; }
+  .day.game { border: 2px solid var(--accent); border-left-width: 8px; background: #fffaf4; }
+  .day ul { margin: 6px 0 0; }
+  .day li { margin: 3px 0; }
+  .tl { list-style: none; padding-left: 0; }
+  .tl li { display: grid; grid-template-columns: 3.4em 1fr; column-gap: 6px; margin: 8px 0; }
+  .tl .p { font-weight: 700; }
+  .tl .p a { font-weight: 700; }
+  .tl .sub { grid-column: 2; font-size: .85rem; color: var(--muted); line-height: 1.6; }
+  .tag {
+    display: inline-block; font-size: .75rem; font-weight: 700; padding: 1px 10px; border-radius: 999px;
+    background: var(--accent); color: #fff;
+  }
+  .ok {
+    display: inline-block; font-size: .7rem; font-weight: 700; padding: 0 8px; border-radius: 999px;
+    background: #e3f1f2; color: var(--sky); border: 1px solid var(--sky); white-space: nowrap; vertical-align: middle;
+  }
+  .todo { list-style: none; padding-left: 0; }
+  .todo li { position: relative; padding-left: 1.9em; margin: 8px 0; }
+  .todo li::before {
+    content: ""; position: absolute; left: 0; top: .3em; width: 1.1em; height: 1.1em;
+    border: 2px solid var(--accent); border-radius: 4px; background: #fff;
+  }
+  .todo li.done { color: var(--muted); }
+  .todo li.done::before { background: var(--sky); border-color: var(--sky); }
+  .todo li.done::after {
+    content: ""; position: absolute; left: .4em; top: .42em; width: .3em; height: .6em;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  .t { display: inline-block; min-width: 3.2em; font-weight: 700; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+  .drive { color: var(--sky); font-weight: 700; }
+  .drive::before { content: "🚗 "; }
+  table {
+    width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); font-size: .95rem;
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  }
+  th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: none; }
+  th { background: var(--accent); color: #fff; }
+  .kv th { white-space: nowrap; width: 1%; }
+  tr:nth-child(odd) td { background: #fffaf4; }
+  .plan h3 { margin-top: 4px; }
+  ol, ul { padding-left: 1.3em; }
+  li::marker { color: var(--accent); }
+  b { color: var(--accent-deep); }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 48px; }
+  a { color: var(--sky); }
+  a.doc::before { content: "🎫 "; }
+  a.map::after { content: " 📍"; font-size: .8em; }
+  .src { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+  .warikan {
+    display: flex; align-items: center; gap: 12px; margin: 20px 0 0; padding: 14px 16px;
+    background: var(--card); color: var(--fg); text-decoration: none;
+    border: 2px solid var(--sky); border-radius: 18px;
+    box-shadow: 0 6px 18px rgba(47, 127, 134, .18);
+  }
+  .warikan .icon { font-size: 1.9rem; line-height: 1; }
+  .warikan .text { flex: 1; font-size: .9rem; line-height: 1.5; color: var(--muted); }
+  .warikan strong { display: block; font-size: 1.15rem; color: var(--sky); }
+  .warikan .go { font-size: 1.8rem; line-height: 1; font-weight: 700; color: var(--sky); }
+  .tabs {
+    position: sticky; top: 0; z-index: 5; display: none; gap: 6px; margin: 16px -16px 0; padding: 8px 16px;
+    background: var(--bg); border-bottom: 2px solid var(--line);
+  }
+  .js .tabs { display: flex; }
+  .tabs button {
+    flex: 1; font: inherit; font-size: .9rem; font-weight: 700; padding: 8px 2px; cursor: pointer;
+    color: var(--accent-deep); background: var(--card); border: 2px solid var(--accent); border-radius: 999px;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .js .tab[hidden] { display: none; }
+  .tab h2:first-child { margin-top: 24px; }
+  h2[id], .tab { scroll-margin-top: 64px; }
+</style>
+
+</head>
+<body>
+<header class="hero"><div>
+<p class="kicker">TRIP TO SOMEWHERE</p>
+<h1>旅行のタイトル</h1>
+<p class="lead">だれが、いつ出発して、いつ帰ってくるかを 1〜2 文で書きます。</p>
+</div></header>
+<main>
+
+<!-- 割り勘のページなど、よく開くページへの大きなリンク。使わなければ消します。 -->
+<a class="warikan" href="https://example.com/">
+  <span class="icon" aria-hidden="true">💰</span>
+  <span class="text"><strong>割り勘のページ</strong>立て替えたお金の記録と精算はここから開けます。</span>
+  <span class="go" aria-hidden="true">›</span>
+</a>
+
+<!-- data-tab には、開く <section> の id を書きます。 -->
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="t-plan">日程</button>
+  <button type="button" role="tab" data-tab="t-book">予約</button>
+  <button type="button" role="tab" data-tab="t-prep">準備</button>
+  <button type="button" role="tab" data-tab="t-info">背景知識</button>
+</nav>
+
+<section class="tab" id="t-plan">
+<h2>日程：A 市と B 市を回る</h2>
+
+<!-- 1 日分。日数だけ <div class="day"> を増やします。<li> は 1 つの予定で、sub（補足）は省けます。 -->
+<div class="day">
+  <header><span class="date">4/1（木）</span><span class="where">出発地 → A 市</span></header>
+  <ul class="tl">
+    <li><span class="t">10:00</span><span class="p">出発 <span class="ok">予約済み</span></span><span class="sub">便名と、乗り継ぎがあればその場所。</span></li>
+    <li><span class="t">14:00</span><span class="p">到着して合流</span><span class="sub"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=A 市の空港">A 市の空港</a></span></li>
+    <li><span class="t">15:00</span><span class="p">レンタカーを借りる <span class="ok">予約済み</span></span><span class="sub">借りる人と、持っていくもの。<a class="doc" href="https://example.com/">予約の控えを開く</a>。</span></li>
+    <li><span class="t">16:00</span><span class="p">ホテルにチェックイン <span class="ok">予約済み</span></span><span class="sub"><span class="drive">約 40 分</span>（目安）</span></li>
+    <li><span class="t">18:30</span><span class="p"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=レストラン A">レストラン A</a> で夕食</span><span class="sub">名物や、予約が要るかどうか。</span></li>
+  </ul>
+  <p class="where"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=ホテル A">ホテル A</a> 泊</p>
+</div>
+
+<div class="day">
+  <header><span class="date">4/2（金）</span><span class="where">A 市 → B 市</span><span class="tag">祝日</span></header>
+  <ul class="tl">
+    <li><span class="t">9:00</span><span class="p">B 市へ出発</span><span class="sub">チェックアウトして出ます。<span class="drive">約 2 時間</span>（目安）</span></li>
+    <li><span class="t">11:00</span><span class="p"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=博物館 B">博物館 B</a> <span class="ok">予約済み</span></span><span class="sub">何が見られるか、どのくらい時間がかかるか。</span></li>
+    <li><span class="t">13:00</span><span class="p"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=レストラン B">レストラン B</a> でお昼</span><span class="sub">営業時間は要確認。</span></li>
+    <li><span class="t">16:00</span><span class="p">ホテルにチェックイン <span class="ok">予約済み</span></span></li>
+  </ul>
+  <p class="note"><a href="#guide">博物館 B の回り方</a>に、チケットと見る順番をまとめました。</p>
+  <p class="note">ほかの候補：雨のときや時間が余ったときに行く場所。</p>
+  <p class="where"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=ホテル B">ホテル B</a> 泊</p>
+</div>
+
+<!-- 旅行の目玉の日は、class に game を足すと枠が目立ちます。 -->
+<div class="day game">
+  <header><span class="date">4/3（土）</span><span class="where">B 市</span><span class="tag">🎉 目玉の日</span></header>
+  <ul class="tl">
+    <li><span class="t">10:00</span><span class="p"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=公園 B">公園 B</a> を散歩</span></li>
+    <li><span class="t">17:00</span><span class="p">早めの夕食</span></li>
+    <li><span class="t">19:00</span><span class="p">試合やコンサート <span class="ok">予約済み</span></span><span class="sub">会場への行き方、席、終わる時刻の目安。</span></li>
+  </ul>
+  <p class="where"><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=ホテル B">ホテル B</a> 泊</p>
+</div>
+
+<div class="day">
+  <header><span class="date">4/4（日）</span><span class="where">B 市 → 出発地</span></header>
+  <ul class="tl">
+    <li><span class="t">8:00</span><span class="p">ホテルを出発</span></li>
+    <li><span class="t">9:00</span><span class="p">レンタカーを返却</span></li>
+    <li><span class="t">11:00</span><span class="p">出発 <span class="ok">予約済み</span></span><span class="sub">便名と、着く時刻。</span></li>
+  </ul>
+</div>
+
+</section>
+
+<section class="tab" id="t-book">
+<h2 id="tickets">チケットと予約の控え</h2>
+<!-- 控えのファイルは、public/ の外（notes/ など）に置いて GitHub のページへリンクすると、リポジトリを見られる人だけが開けます。 -->
+<div class="plan">
+  <ul>
+    <li>4/1（木）レンタカー：<a class="doc" href="https://example.com/">予約の控え</a></li>
+    <li>4/2（金）博物館 B：<a class="doc" href="https://example.com/">チケット</a></li>
+    <li>4/3（土）試合やコンサート：<a class="doc" href="https://example.com/">チケット</a></li>
+  </ul>
+</div>
+
+<h2 id="guide">博物館 B の回り方（4/2）</h2>
+<div class="plan">
+  <h3>チケット <span class="ok">予約済み</span></h3>
+  <table class="kv">
+    <tr><th>注文番号</th><td>0000-0000</td></tr>
+    <tr><th>人数</th><td>大人 3 人</td></tr>
+    <tr><th>入場</th><td>11:00〜11:30 の枠</td></tr>
+  </table>
+  <ul>
+    <li>チケットを見せる人と、入口でのチェックインの仕方。</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>ツアー</h3>
+  <table>
+    <tr><th>ツアー</th><th>見るもの</th><th>乗り方</th></tr>
+    <tr><td>ツアー 1 <span class="ok">予約済み</span></td><td>見どころ</td><td>有料。先に予約します。</td></tr>
+    <tr><td>ツアー 2</td><td>見どころ</td><td>無料。当日に並びます。</td></tr>
+  </table>
+</div>
+
+<h2 id="booking">飛行機・レンタカー・ホテル</h2>
+
+<h3>✈️ 飛行機</h3>
+<!-- 見落とすと困ることは must の枠に入れます。 -->
+<div class="must">
+  <strong>みんなに必ず伝えたいこと</strong>
+  <p>集合の時刻や早起きの日など、見落とすと困ることを書きます。</p>
+</div>
+<div class="plan">
+  <h3>航空会社（直行便・予約済み）</h3>
+  <ul>
+    <li>行き 4/1（木）：XX000 出発地 10:00 発 → A 市 14:00 着</li>
+    <li>帰り 4/4（日）：XX000 B 市 11:00 発 → 出発地 15:00 着。<b>まだ確定していません</b>。</li>
+  </ul>
+</div>
+
+<h3>🚗 レンタカー <span class="ok">予約済み</span></h3>
+<table class="kv">
+  <tr><th>借りる</th><td>4/1（木）15:00</td></tr>
+  <tr><th>返す</th><td>4/4（日）9:00</td></tr>
+  <tr><th>場所</th><td><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=レンタカーの営業所">レンタカーの営業所</a></td></tr>
+  <tr><th>運転する人</th><td>A さん、B さん</td></tr>
+  <tr><th>予約番号</th><td>0000-0000</td></tr>
+</table>
+<div class="plan">
+  <h3>保険、有料道路、返すとき</h3>
+  <ul>
+    <li>付ける保険と断る保険。</li>
+    <li>有料道路を使うかどうか。</li>
+    <li>ガソリンを入れる時刻と、鍵の返し方。</li>
+  </ul>
+</div>
+<p class="src">出典：<a href="https://example.com/">調べたページの名前</a></p>
+
+<h3>🏨 ホテル</h3>
+<div class="plan">
+  <h3>A 市（4/1〜4/2、1 泊）</h3>
+  <p><b><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=ホテル A">ホテル A</a></b></p>
+  <ul>
+    <li>チェックイン：15:00 から</li>
+    <li>チェックアウト：11:00 まで</li>
+    <li>駐車場：無料</li>
+    <li>朝食：無料</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>B 市（4/2〜4/4、2 泊）</h3>
+  <p><b><a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=ホテル B">ホテル B</a></b></p>
+  <ul>
+    <li>チェックイン：15:00 から</li>
+    <li>チェックアウト：11:00 まで</li>
+    <li>駐車場：有料</li>
+    <li>朝食：要確認</li>
+  </ul>
+</div>
+
+</section>
+
+<section class="tab" id="t-prep">
+<h2>ToDo</h2>
+<!-- 済んだものは class="done" を付けて「済んだもの」へ移します。 -->
+<div class="plan">
+  <h3>A さんがすること</h3>
+  <ul class="todo">
+    <li>帰りの便を確定する。</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>B さんがすること</h3>
+  <ul class="todo">
+    <li>運転免許証の期限を確かめる。</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>済んだもの</h3>
+  <ul class="todo">
+    <li class="done">ホテル 2 か所：4/1〜4/4 の 3 泊。</li>
+    <li class="done">レンタカー：4/1（木）〜4/4（日）。</li>
+  </ul>
+</div>
+
+<h2>気をつけること</h2>
+<ul>
+  <li><b>天気</b>：気温の目安と、それに合わせた服装。</li>
+  <li><b>時差</b>：時差があれば、何時間違うか。</li>
+</ul>
+
+<h2 id="packing">持ち物</h2>
+<div class="plan">
+  <h3>A さん</h3>
+  <ul class="todo">
+    <li>運転免許証（レンタカー）</li>
+    <li>スマートフォンに保存したチケット（4/2、4/3）</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>みんな</h3>
+  <ul class="todo">
+    <li>歩きやすい靴</li>
+    <li>上着</li>
+  </ul>
+</div>
+
+</section>
+
+<section class="tab" id="t-info">
+<h2 id="info">背景知識</h2>
+<div class="plan">
+  <h3>A 市（4/1）</h3>
+  <ul>
+    <li>行く前に知っておくと楽しめる、歴史や名物の話。</li>
+  </ul>
+</div>
+<div class="plan">
+  <h3>B 市（4/2〜4/4）</h3>
+  <ul>
+    <li>行く前に知っておくと楽しめる、歴史や名物の話。</li>
+  </ul>
+</div>
+</section>
+
+<footer>よい旅を！</footer>
+
+</main>
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('.tab'));
+  var btns = [].slice.call(document.querySelectorAll('.tabs button'));
+  function show(id) {
+    tabs.forEach(function (t) { t.hidden = t.id !== id; });
+    btns.forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === id)); });
+  }
+  // ページ内リンクの行き先が隠れたタブにあるときは、先にそのタブを開く
+  function go(hash) {
+    var el = hash && document.getElementById(hash.slice(1));
+    var tab = el && el.closest('.tab');
+    if (!tab) return false;
+    show(tab.id);
+    if (el !== tab) el.scrollIntoView();
+    return true;
+  }
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      show(b.dataset.tab);
+      history.replaceState(null, '', '#' + b.dataset.tab);
+      document.querySelector('.tabs').scrollIntoView();
+    });
+  });
+  window.addEventListener('hashchange', function () { go(location.hash); });
+  document.documentElement.classList.add('js');
+  if (!go(location.hash)) show('t-plan');
+})();
+</script>
+
+</body>
+</html>

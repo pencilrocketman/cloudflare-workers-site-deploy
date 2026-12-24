@@ -101,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 1. 确认账户的首次准备已完成。如果未完成，不向 GitHub 写入任何内容并停止。
 2. 如果 private 仓库 `<owner>/my-site` 不存在，就创建它。owner 是用 gh 登录的 GitHub 用户。如果存在同名的 public 仓库，则停止。
 3. 登记 secret `CLOUDFLARE_API_TOKEN` 和 variable `CLOUDFLARE_ACCOUNT_ID`。
-4. 如果网站仓库是空的，就 clone 到 `./my-site`，放入 [`templates/deploy.yml`](templates/deploy.yml)、空的 `allowed-emails.txt` 和临时页面 `public/index.html`，然后 push 到 `main`。如果 `./my-site` 已存在且不是该网站仓库的 clone，则停止。如果网站仓库中已有文件，则不动这些文件，直接运行 workflow。
+4. 如果网站仓库是空的，就 clone 到 `./my-site`，放入 [`templates/deploy.yml`](templates/deploy.yml)、空的 `allowed-emails.txt` 和初始页面 `public/index.html`（未选择模板时为临时页面），然后 push 到 `main`。如果 `./my-site` 已存在且不是该网站仓库的 clone，则停止。如果网站仓库中已有文件，则不动这些文件，直接运行 workflow。
 5. 等待部署完成，并显示网站的 URL。部署失败时，显示 workflow 运行结果的 URL 并停止。
 
 中途停止时，再次运行同一条命令。已存在的内容不会重新创建，只创建缺少的部分。
@@ -115,6 +115,18 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 - 令牌可以使用多个账户时，把部署目标的账户 ID 放入环境变量 `CLOUDFLARE_ACCOUNT_ID`。
 
 更新网站时，push 到网站仓库的 `main`。需要构建的网站，在 `.github/workflows/deploy.yml` 中的 `actions/checkout` 和本 action 之间构建，并把输出目录指定为 `assets_dir`。
+
+### 从旅行日程开始
+
+加上 `--template trip`，网站就会以旅行日程模板代替临时页面作为起点：
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-trip --template trip
+```
+
+模板是 [`templates/trip.html`](templates/trip.html)，一个适合在手机上阅读的日语 HTML 文件，包含日程、预订、准备和背景知识标签页。其中的内容都是示例文字，请修改网站仓库的 `public/index.html` 并 push。
+
+只有网站仓库为空时才使用模板，不会替换已有的页面。
 
 ### 更改可以查看网站的人
 

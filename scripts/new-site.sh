@@ -15,10 +15,35 @@ fail() {
   exit 1
 }
 
-[ $# -eq 1 ] || fail "usage: scripts/new-site.sh [<owner>/]<name>"
-case $1 in
-  */*) owner=${1%%/*} name=${1#*/} ;;
-  *) owner='' name=$1 ;;
+usage="usage: scripts/new-site.sh [<owner>/]<name> [--template trip]"
+target='' template=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --template)
+      [ $# -ge 2 ] || fail "$usage"
+      template=$2
+      shift
+      ;;
+    --template=*) template=${1#*=} ;;
+    -*) fail "$usage" ;;
+    *)
+      [ -z "$target" ] || fail "$usage"
+      target=$1
+      ;;
+  esac
+  shift
+done
+[ -n "$target" ] || fail "$usage"
+case $target in
+  */*) owner=${target%%/*} name=${target#*/} ;;
+  *) owner='' name=$target ;;
+esac
+
+# The file in templates that becomes the site's first page
+case $template in
+  '') page=index.html ;;
+  trip) page=trip.html ;;
+  *) fail "Unknown template '$template'. The available template is: trip" ;;
 esac
 
 # The name is also the local directory name, so allow only the characters GitHub accepts and refuse names starting with . or -.
@@ -110,7 +135,7 @@ fi
 if [ "$state" != filled ] && [ -z "$templates" ]; then
   templates=$(mktemp -d)
   trap 'rm -rf "$templates"' EXIT
-  for file in deploy.yml index.html; do
+  for file in deploy.yml "$page"; do
     curl -fsSL "https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/templates/$file" -o "$templates/$file" \
       || fail "Could not download templates/$file from GitHub."
   done
@@ -153,15 +178,18 @@ wait_for_run() {
 if [ "$state" != filled ]; then
   [ -e "$name" ] || gh repo clone "$repo" "$name"
   add_file deploy.yml .github/workflows/deploy.yml
-  add_file index.html public/index.html
+  add_file "$page" public/index.html
+  [ -z "$template" ] || cmp -s "$templates/$page" "$name/public/index.html" \
+    || echo "note: ./$name already has public/index.html, so the $template template was not used."
   [ -e "$name/allowed-emails.txt" ] || : >"$name/allowed-emails.txt"
   git -C "$name" add .github/workflows/deploy.yml public/index.html allowed-emails.txt
-  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow, an empty allowed-emails.txt, and a placeholder page"
+  git -C "$name" diff --cached --quiet || git -C "$name" commit -q -m "Add the deploy workflow, an empty allowed-emails.txt, and the first page"
   # The workflow runs on pushes to main, so push to main whatever the cloned branch is called.
   git -C "$name" branch -M main
   git -C "$name" push -u origin main
   run_id=$(wait_for_run "" --commit "$(git -C "$name" rev-parse HEAD)")
 else
+  [ -z "$template" ] || echo "note: $repo already has files, so the $template template was not used."
   before=$(latest_run --workflow deploy.yml --event workflow_dispatch)
   gh workflow run deploy.yml --repo "$repo" >/dev/null
   run_id=$(wait_for_run "$before" --workflow deploy.yml --event workflow_dispatch)

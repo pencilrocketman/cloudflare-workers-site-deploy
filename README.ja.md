@@ -101,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 1. アカウントの初回準備が済んでいることを確かめます。済んでいなければ、GitHub に何も書き込まずに止まります。
 2. private リポジトリ `<owner>/my-site` が無ければ作ります。owner は gh でログインしている GitHub のユーザーです。同じ名前の public リポジトリがあれば止まります。
 3. secret `CLOUDFLARE_API_TOKEN` と variable `CLOUDFLARE_ACCOUNT_ID` を登録します。
-4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml)、空の `allowed-emails.txt`、仮のページ `public/index.html` を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
+4. サイトリポジトリが空なら、`./my-site` に clone し、[`templates/deploy.yml`](templates/deploy.yml)、空の `allowed-emails.txt`、最初のページ `public/index.html`（ひな形を選ばなければ仮のページ） を置いて `main` に push します。`./my-site` がすでにあり、そのサイトリポジトリの clone でなければ止まります。サイトリポジトリにファイルがあれば、ファイルには触らずに workflow を実行します。
 5. デプロイが終わるまで待ち、サイトの URL を表示します。デプロイが失敗したときは、workflow の実行結果の URL を表示して止まります。
 
 途中で止まったときは、同じコマンドをもう一度実行します。すでにあるものは作り直さず、足りないものだけを作ります。
@@ -115,6 +115,18 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-w
 - トークンが複数のアカウントを使えるときは、環境変数 `CLOUDFLARE_ACCOUNT_ID` にデプロイ先のアカウント ID を入れます。
 
 サイトを更新するときは、サイトリポジトリの `main` に push します。ビルドが要るサイトでは、`.github/workflows/deploy.yml` の `actions/checkout` とこの action のあいだでビルドし、出力先のディレクトリを `assets_dir` に指定します。
+
+### 旅のしおりから始める
+
+`--template trip` を付けると、仮のページの代わりに旅のしおりのひな形からサイトを始められます。
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/pencilrocketman/cloudflare-workers-site-deploy/main/scripts/new-site.sh) my-trip --template trip
+```
+
+ひな形は [`templates/trip.html`](templates/trip.html) で、スマートフォンで読みやすい日本語の HTML 1 ファイルです。日程、予約、準備、背景知識のタブがあります。中身はすべて仮の文章なので、サイトリポジトリの `public/index.html` を書き換えて push します。
+
+ひな形を使うのは、サイトリポジトリが空のときだけです。すでにあるページは置き換えません。
 
 ### 見られる人を変える
 
